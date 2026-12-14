@@ -2,6 +2,7 @@ package com.vigia.cuaderno
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -9,6 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
 import android.widget.*
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -196,28 +198,160 @@ class MainActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private fun textDialog(title: String, hint: String, done: (String) -> Unit) {
-        val input = EditText(this).apply { this.hint = hint; setTextColor(Color.BLACK); setPadding(dp(12), dp(8), dp(12), dp(8)) }
-        AlertDialog.Builder(this).setTitle(title).setView(input).setNegativeButton("Cancelar", null).setPositiveButton("Guardar") { _, _ -> input.text.toString().trim().takeIf { it.isNotEmpty() }?.let(done) }.show()
+        paperEditor(title, "ANOTACIÓN RÁPIDA", listOf(Triple(hint, android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, false))) { values ->
+            values.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.let(done)
+        }
     }
+
     private fun noteDialog() {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), 0, dp(18), 0) }
-        val title = EditText(this).apply { hint = "Título"; setTextColor(Color.BLACK) }
-        val body = EditText(this).apply { hint = "Escribí lo importante…"; setTextColor(Color.BLACK); minLines = 4; gravity = Gravity.TOP }
-        box.addView(title); box.addView(body)
-        AlertDialog.Builder(this).setTitle("Nuevo registro").setView(box).setNegativeButton("Cancelar", null).setPositiveButton("Guardar") { _, _ ->
-            val t = title.text.toString().trim(); val b = body.text.toString().trim()
-            if (t.isNotEmpty() && b.isNotEmpty()) { store.addNote(t, b); render() }
-        }.show()
+        paperEditor(
+            "Nueva página",
+            "BITÁCORA · DIARIO DE CAMPO",
+            listOf(
+                Triple("Título del registro", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, false),
+                Triple("Observaciones, detalles y descubrimientos…", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, true)
+            )
+        ) { values ->
+            val title = values.getOrNull(0)?.trim().orEmpty()
+            val body = values.getOrNull(1)?.trim().orEmpty()
+            if (title.isNotEmpty() && body.isNotEmpty()) {
+                store.addNote(title, body)
+                render()
+            } else {
+                Toast.makeText(this, "Completá el título y las observaciones.", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
+
     private fun gearDialog() {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), 0, dp(18), 0) }
-        val name = EditText(this).apply { hint = "Nombre del elemento"; setTextColor(Color.BLACK) }
-        val qty = EditText(this).apply { hint = "Cantidad"; inputType = 2; setTextColor(Color.BLACK); setText("1") }
-        box.addView(name); box.addView(qty)
-        AlertDialog.Builder(this).setTitle("Añadir equipo").setView(box).setNegativeButton("Cancelar", null).setPositiveButton("Guardar") { _, _ ->
-            val n = name.text.toString().trim(); if (n.isNotEmpty()) { store.addGear(n, qty.text.toString().toIntOrNull() ?: 1); render() }
-        }.show()
+        paperEditor(
+            "Añadir equipo",
+            "INVENTARIO DE EXPEDICIÓN",
+            listOf(
+                Triple("Nombre del elemento", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, false),
+                Triple("Cantidad", android.text.InputType.TYPE_CLASS_NUMBER, false)
+            )
+        ) { values ->
+            val name = values.getOrNull(0)?.trim().orEmpty()
+            val quantity = values.getOrNull(1)?.toIntOrNull() ?: 1
+            if (name.isNotEmpty()) {
+                store.addGear(name, quantity)
+                render()
+            } else Toast.makeText(this, "Escribí el nombre del elemento.", Toast.LENGTH_SHORT).show()
+        }
     }
+
+    private fun paperEditor(
+        title: String,
+        subtitle: String,
+        fields: List<Triple<String, Int, Boolean>>,
+        onSave: (List<String>) -> Unit
+    ) {
+        val paper = Color.rgb(235, 226, 204)
+        val ink = Color.rgb(48, 54, 43)
+        val fadedInk = Color.rgb(105, 103, 85)
+        val dialog = Dialog(this)
+        val sheet = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(20), dp(22), dp(18))
+            background = GradientDrawable().apply {
+                setColor(paper)
+                cornerRadius = dp(5).toFloat()
+                setStroke(dp(1), Color.rgb(181, 169, 143))
+            }
+        }
+        sheet.addView(TextView(this).apply {
+            text = "V I G Í A     /     CUADERNO DE CAMPO"
+            textSize = 10f
+            setTextColor(Color.rgb(91, 112, 76))
+            setTypeface(null, Typeface.BOLD)
+            letterSpacing = 0.08f
+        })
+        sheet.addView(TextView(this).apply {
+            text = title
+            textSize = 25f
+            setTextColor(ink)
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(9), 0, dp(2))
+        })
+        sheet.addView(TextView(this).apply {
+            text = subtitle
+            textSize = 10f
+            setTextColor(fadedInk)
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, 0, 0, dp(15))
+        })
+        val editors = mutableListOf<EditText>()
+        fields.forEachIndexed { index, field ->
+            val input = EditText(this).apply {
+                hint = field.first
+                inputType = field.second
+                setTextColor(ink)
+                setHintTextColor(Color.rgb(139, 132, 111))
+                textSize = 16f
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                background = GradientDrawable().apply {
+                    setColor(Color.rgb(242, 235, 219))
+                    cornerRadius = dp(3).toFloat()
+                    setStroke(dp(1), Color.rgb(202, 191, 166))
+                }
+                if (field.third) {
+                    minLines = 7
+                    gravity = Gravity.TOP
+                }
+            }
+            sheet.addView(input, LinearLayout.LayoutParams(-1, if (field.third) dp(180) else dp(52)).apply {
+                bottomMargin = dp(11)
+            })
+            editors += input
+        }
+        val buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setPadding(0, dp(5), 0, 0)
+        }
+        val cancel = TextView(this).apply {
+            text = "CERRAR"
+            textSize = 12f
+            setTextColor(fadedInk)
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(dp(15), dp(13), dp(15), dp(13))
+            setOnClickListener { dialog.dismiss() }
+        }
+        val save = TextView(this).apply {
+            text = "GUARDAR"
+            textSize = 12f
+            setTextColor(Color.rgb(239, 240, 222))
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(dp(19), dp(13), dp(19), dp(13))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(66, 83, 57))
+                cornerRadius = dp(4).toFloat()
+            }
+            setOnClickListener {
+                onSave(editors.map { it.text.toString() })
+                dialog.dismiss()
+            }
+        }
+        buttons.addView(cancel)
+        buttons.addView(save)
+        sheet.addView(buttons)
+        dialog.setContentView(sheet)
+        dialog.window?.let { window ->
+            window.setBackgroundDrawableResource(android.R.color.transparent)
+            val width = (resources.displayMetrics.widthPixels - dp(30)).coerceAtMost(dp(440))
+            window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT)
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(30)).coerceAtMost(dp(440)),
+            WindowManager.LayoutParams.WRAP_CONTENT
+        )
+    }
+
     private fun confirmDelete(message: String, run: () -> Unit) {
         AlertDialog.Builder(this).setMessage(message)
             .setNegativeButton("Cancelar", null)
