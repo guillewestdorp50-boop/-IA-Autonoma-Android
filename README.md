@@ -15,7 +15,7 @@ El workflow **Build IA Autonoma Android APK** compila una aplicación Android na
 
 En GitHub: **Actions → Build IA Autonoma Android APK → Artifacts**.
 
-El primer artefacto es una compilación Release sin firma de distribución. Para publicar actualizaciones instalables conservando la identidad de la app se debe configurar una clave de firma persistente en GitHub Actions.
+El primer artefacto es una compilación Release optimizada firmada con la clave de depuración temporal del runner para permitir la instalación inicial. No es una firma de distribución persistente: antes de publicar actualizaciones que deban instalarse encima de esta versión hay que configurar una clave de firma propia y persistente en GitHub Actions.
 
 ## Estado y límites
 
