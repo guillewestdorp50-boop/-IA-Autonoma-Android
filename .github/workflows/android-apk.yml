@@ -1,10 +1,13 @@
-name: Build IA Autonoma Android APK
+name: Build VIGÍA Android Release
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
+      - 'app/**'
+      - '*.gradle.kts'
+      - 'gradle.properties'
       - '.github/workflows/android-apk.yml'
       - 'README.md'
 
@@ -12,19 +15,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: ia-autonoma-android-build
+  group: vigia-android-release
   cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
-      - name: Checkout official llama.cpp Android app
+      - name: Checkout VIGÍA
         uses: actions/checkout@v4
-        with:
-          repository: ggml-org/llama.cpp
-          ref: master
-          path: upstream
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -32,66 +31,38 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
-        with:
-          packages: ''
 
-      - name: Install Android SDK packages
+      - name: Install Android toolchain
         run: |
           yes | sdkmanager --licenses
-          sdkmanager "ndk;29.0.13113456" "cmake;3.31.6" "platforms;android-36" "build-tools;36.0.0"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
 
-      - name: Prepare native Android app
+      - name: Build native C++ and Android release APK
+        run: gradle --no-daemon --stacktrace --max-workers=2 clean assembleRelease
+
+      - name: Verify APK package
         run: |
-          cp -a upstream/examples/llama.android ./android
-          sed -i 's/applicationId = "com.example.llama.aichat"/applicationId = "com.west.iaautonoma"/' android/app/build.gradle.kts
-          sed -i 's/minSdk = 33/minSdk = 33/' android/app/build.gradle.kts
-          sed -i 's/<string name="app_name">.*<\/string>/<string name="app_name">IA Autónoma<\/string>/' android/app/src/main/res/values/strings.xml
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-          p = Path("android/app/build.gradle.kts")
-          s = p.read_text()
-          pattern = r"(?m)^(\s*)release\s*\{"
-          s, count = re.subn(pattern, r'\1release {\n            signingConfig = signingConfigs.getByName("debug")', s, count=1)
-          if count != 1:
-              raise SystemExit("No se encontró el bloque release para firmar")
-          p.write_text(s)
-          PY
-          printf '\n# IA Autonoma build metadata\n' >> android/gradle.properties
-          echo "org.gradle.caching=true" >> android/gradle.properties
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-metadata.txt
+          grep -q "package: name='com.vigia.cuaderno'" apk-metadata.txt
+          grep -q "application-label:'VIGÍA'" apk-metadata.txt
+          sha256sum "$APK" | tee SHA256SUMS.txt
 
-      - name: Cache Gradle dependencies
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('upstream/examples/llama.android/**/*.gradle*', 'upstream/examples/llama.android/gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: |
-            gradle-${{ runner.os }}-
-
-      - name: Build optimized release APK with retry
-        working-directory: android
-        run: |
-          chmod +x gradlew
-          for attempt in 1 2 3 4; do
-            echo "Compilación, intento $attempt de 4"
-            if ./gradlew --no-daemon --stacktrace --max-workers=2 assembleRelease; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 4 ]; then
-              sleep $((attempt * 30))
-            fi
-          done
-          echo "Gradle no pudo completar la compilación después de 4 intentos."
-          exit 1
-
-      - name: Publish APK artifact
+      - name: Publish VIGÍA production APK
         uses: actions/upload-artifact@v4
         with:
-          name: IA-Autonoma-Android-release-installable
-          path: android/app/build/outputs/apk/release/*.apk
+          name: VIGIA-Android-Release
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            SHA256SUMS.txt
+            apk-metadata.txt
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
