@@ -45,6 +45,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        page = savedInstanceState?.getInt("page") ?: 0
+        currentNoteIndex = savedInstanceState?.getInt("noteIndex") ?: 0
         requestedOrientation = if (page == 1) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         window.statusBarColor = bg
         window.navigationBarColor = bg
@@ -57,7 +59,17 @@ class MainActivity : Activity() {
         render()
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {\n        outState.putInt("page", page)\n        outState.putInt("noteIndex", currentNoteIndex)\n        super.onSaveInstanceState(outState)\n    }\n\n    override fun onConfigurationChanged(newConfig: Configuration) {\n        super.onConfigurationChanged(newConfig)\n        buildShell()\n        render()\n    }\n\n    private fun buildShell() {
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("page", page)
+        outState.putInt("noteIndex", currentNoteIndex)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        buildShell()
+        render()
+    }\n\n    private fun buildShell() {
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg); setPadding(dp(18), dp(18), dp(18), dp(10)) }
         val header = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, dp(18)) }
         header.addView(label("V I G Í A", 12, accent, true))
