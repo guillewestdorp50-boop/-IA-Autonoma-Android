@@ -26,7 +26,7 @@ class Store(context: Context) : SQLiteOpenHelper(context, "vigia.db", null, 1) {
     }
     fun notes(): List<Note> {
         val out = mutableListOf<Note>()
-        readableDatabase.rawQuery("SELECT id,title,body,stamp FROM notes ORDER BY id DESC", null).use { c ->
+        readableDatabase.rawQuery("SELECT id,title,body,stamp FROM notes ORDER BY id ASC", null).use { c ->
             while (c.moveToNext()) out += Note(c.getLong(0), c.getString(1), c.getString(2), c.getString(3))
         }
         return out
