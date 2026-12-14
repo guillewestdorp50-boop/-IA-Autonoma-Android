@@ -51,17 +51,21 @@ object RoutePlanner {
     private fun geocode(query: String): Pair<String, RoutePoint> {
         val clean = query.trim()
         if (clean.isEmpty()) throw IllegalArgumentException("Escribí una localidad para buscarla.")
-        fun search(value: String): JSONArray {
-            val q = URLEncoder.encode(value, "UTF-8")
-            return JSONArray(request("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=$q"))
+        // RUMBO prioriza Córdoba: las localidades sin provincia se resuelven dentro de Argentina.
+        val qualified = when {
+            clean.contains("argentina", ignoreCase = true) -> clean
+            clean.contains("córdoba", ignoreCase = true) || clean.contains("cordoba", ignoreCase = true) -> "$clean, Argentina"
+            clean.contains(",") -> clean
+            else -> "$clean, Córdoba, Argentina"
         }
-        // Primero respetamos exactamente lo que escribió la persona. Solo sugerimos Argentina
-        // como segundo intento cuando la búsqueda simple no devuelve resultados.
-        var json = search(clean)
-        if (json.length() == 0 && !clean.contains(",")) json = search("$clean, Argentina")
-        if (json.length() == 0) throw IllegalArgumentException("No encontré la localidad «$clean». Probá agregar provincia o país.")
-        val item = json.getJSONObject(0)
-        return item.optString("display_name", clean) to RoutePoint(item.getDouble("lat"), item.getDouble("lon"))
+        val q = URLEncoder.encode(qualified, "UTF-8")
+        val json = JSONArray(request("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=ar&q=$q"))
+        if (json.length() == 0) throw IllegalArgumentException("No encontré «$qualified» en Argentina. Revisá el nombre de la localidad.")
+        val preferred = (0 until json.length()).map { json.getJSONObject(it) }.firstOrNull {
+            val display = it.optString("display_name")
+            display.contains("Córdoba", ignoreCase = true) || display.contains("Cordoba", ignoreCase = true)
+        } ?: json.getJSONObject(0)
+        return preferred.optString("display_name", qualified) to RoutePoint(preferred.getDouble("lat"), preferred.getDouble("lon"))
     }
 
     fun calculate(from: String, to: String): PlannedRoute {
@@ -116,12 +120,12 @@ object RoutePlanner {
         val path = route.geometry.joinToString(",") { "[${it.lat},${it.lon}]" }
         val from = JSONObject.quote(route.fromName)
         val to = JSONObject.quote(route.toName)
-        return """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;width:100%;margin:0;background:#e7e4d7} .leaflet-control-attribution{font-size:9px}</style></head><body><div id="map"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>
-const map=L.map('map');L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+        return """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;width:100%;margin:0;padding:0;background:#e7e4d7;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}.leaflet-container{touch-action:none;overscroll-behavior:contain}.leaflet-control-attribution{font-size:9px}</style></head><body><div id="map"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>
+const map=L.map('map',{zoomControl:true,touchZoom:true,dragging:true,scrollWheelZoom:true,doubleClickZoom:true,boxZoom:true,keyboard:true,tap:true});L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
 const path=[$path];const line=L.polyline(path,{color:'#365c42',weight:5,opacity:.9}).addTo(map);
 L.marker([${route.start.lat},${route.start.lon}]).addTo(map).bindPopup('Origen: '+$from);
 L.marker([${route.end.lat},${route.end.lon}]).addTo(map).bindPopup('Destino: '+$to);
-map.fitBounds(line.getBounds(),{padding:[22,22]});
+map.fitBounds(line.getBounds(),{padding:[28,28]});setTimeout(()=>map.invalidateSize(),120);
 </script></body></html>"""
     }
 }
