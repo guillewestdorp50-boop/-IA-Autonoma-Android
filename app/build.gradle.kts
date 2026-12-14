@@ -6,11 +6,11 @@ android {
     namespace = "com.vigia.cuaderno"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.vigia.cuaderno"
+        applicationId = "com.vigia.cuaderno.rumbo"
         minSdk = 23
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 7
+        versionName = "1.0.6"
         externalNativeBuild {
             cmake { cppFlags += listOf("-std=c++17", "-O3") }
         }

@@ -1,17 +1,23 @@
 package com.vigia.cuaderno
 
 import android.app.Activity
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.app.AlertDialog
 import android.app.Dialog
+import android.app.ProgressDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.webkit.WebView
 import android.widget.*
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -21,6 +27,17 @@ class MainActivity : Activity() {
     private lateinit var root: LinearLayout
     private lateinit var content: LinearLayout
     private var page = 0
+    private var currentNoteIndex = 0
+    private var mapView: OfflineMbtilesView? = null
+    private var mapPickTarget = 0
+    private var mapPlainFile: File? = null
+    private var mapLabeledFile: File? = null
+    private var mapShowLabels = true
+    private var origin: OfflineMbtilesView.Coordinate? = null
+    private var destination: OfflineMbtilesView.Coordinate? = null
+    private lateinit var originValue: TextView
+    private lateinit var destinationValue: TextView
+    private lateinit var resultValue: TextView
     private val bg = Color.rgb(13, 20, 23)
     private val panel = Color.rgb(24, 35, 38)
     private val accent = Color.rgb(190, 221, 156)
@@ -29,9 +46,28 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        page = savedInstanceState?.getInt("page") ?: 0
+        currentNoteIndex = savedInstanceState?.getInt("noteIndex") ?: 0
+        requestedOrientation = if (page == 1) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         window.statusBarColor = bg
         window.navigationBarColor = bg
         store = Store(this)
+        val prefs = getSharedPreferences("vigia_maps", MODE_PRIVATE)
+        mapPlainFile = prefs.getString("plain_path", null)?.let { File(it).takeIf { file -> file.exists() } }
+        mapLabeledFile = prefs.getString("labeled_path", null)?.let { File(it).takeIf { file -> file.exists() } }
+        mapShowLabels = prefs.getBoolean("show_labels", true)
+        buildShell()
+        render()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("page", page)
+        outState.putInt("noteIndex", currentNoteIndex)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
         buildShell()
         render()
     }
@@ -49,7 +85,7 @@ class MainActivity : Activity() {
                 text = s; textSize = 9f; isAllCaps = false; setTextColor(if (page == i) bg else muted)
                 background = shape(if (page == i) accent else panel, 10)
                 setPadding(dp(5), 0, dp(5), 0)
-                setOnClickListener { page = i; buildNavSelection() }
+                setOnClickListener { page = i; requestedOrientation = if (i == 1) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT; buildNavSelection() }
             }
             nav.addView(b, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(3) })
         }
@@ -91,23 +127,164 @@ class MainActivity : Activity() {
             action("＋  Agregar equipo") { gearDialog() }
         }
         card("PRIVACIDAD Y CONTROL") {
-            addView(label("VIGÍA guarda todo localmente en una base SQLite del teléfono. No solicita cuenta, ubicación, micrófono ni conexión a internet.", 14, muted))
+            addView(label("VIGÍA guarda tus datos localmente. No solicita cuenta, ubicación ni micrófono. Internet se usa solo si vos iniciás una descarga de mapas; después RUMBO funciona sin conexión.", 14, muted))
             action("Exportar respaldo JSON") { createBackup() }
             action("Importar respaldo JSON") { confirmImport() }
         }
     }
 
+
     private fun notesPage() {
-        section("BITÁCORA", "Dejá constancia de lo que pasó. Cada registro se guarda al confirmarlo.")
-        action("＋  Escribir registro") { noteDialog() }
-        store.notes().forEach { n ->
-            card(n.title) {
-                addView(label(n.body, 14, white))
-                addView(label("REGISTRO · " + runCatching { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(n.stamp.toLong())) }.getOrDefault("fecha guardada"), 10, muted))
-                action("Eliminar registro") { confirmDelete("¿Eliminar este registro?") { store.deleteNote(n.id); render() } }
+        val notes = store.notes()
+        section("BITÁCORA", "DIARIO DE EXPLORACIÓN · CUADERNO ABIERTO")
+        if (notes.isEmpty()) {
+            val cover = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                setPadding(dp(26), dp(34), dp(26), dp(34))
+                background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(Color.rgb(75, 48, 31), Color.rgb(112, 75, 43), Color.rgb(63, 42, 30)))
+                    .apply { cornerRadius = dp(12).toFloat(); setStroke(dp(2), Color.rgb(151, 112, 70)) }
+            }
+            cover.addView(label("V I G Í A", 14, Color.rgb(231, 207, 158), true).apply { gravity = Gravity.CENTER })
+            cover.addView(label("CUADERNO DE CAMPO", 23, Color.rgb(245, 226, 188), true).apply { gravity = Gravity.CENTER; setPadding(0, dp(16), 0, dp(10)) })
+            cover.addView(label("OBSERVACIONES · DESCUBRIMIENTOS · NATURALEZA", 9, Color.rgb(221, 195, 150)).apply { gravity = Gravity.CENTER })
+            cover.addView(label("Un cuaderno nuevo espera tus primeras anotaciones.", 14, Color.rgb(239, 222, 190)).apply { gravity = Gravity.CENTER; setPadding(0, dp(30), 0, dp(18)) })
+            content.addView(cover, LinearLayout.LayoutParams(-1, dp(300)))
+            action("＋  ABRIR Y ESCRIBIR LA PRIMERA PÁGINA") { noteDialog() }
+            return
+        }
+        currentNoteIndex = (currentNoteIndex.coerceIn(0, notes.lastIndex) / 2) * 2
+        val leather = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(12), dp(10), dp(12))
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.rgb(43, 29, 22), Color.rgb(105, 69, 43), Color.rgb(43, 29, 22)))
+                .apply { cornerRadius = dp(14).toFloat(); setStroke(dp(2), Color.rgb(157, 115, 70)) }
+            elevation = dp(8).toFloat()
+        }
+        leather.addView(label("V I G Í A     ·     DIARIO DE EXPLORACIÓN", 10, Color.rgb(235, 211, 171), true).apply {
+            gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(9))
+        })
+        val spread = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = shape(Color.rgb(196, 177, 140), 5)
+            setPadding(dp(5), dp(6), dp(5), dp(6))
+            cameraDistance = 16000f
+        }
+        fun makePage(note: Note?, pageNumber: Int): LinearLayout {
+            val paper = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(13), dp(12), dp(10))
+                background = GradientDrawable().apply {
+                    setColor(Color.rgb(244, 237, 215)); cornerRadius = dp(3).toFloat()
+                    setStroke(dp(1), Color.rgb(204, 190, 157))
+                }
+                elevation = dp(2).toFloat()
+            }
+            paper.addView(label("BITÁCORA  /  PÁGINA $pageNumber", 8, Color.rgb(112, 111, 86), true))
+            if (note == null) {
+                paper.addView(label("Página en blanco", 18, Color.rgb(105, 103, 85)).apply {
+                    typeface = Typeface.create("cursive", Typeface.NORMAL); setPadding(0, dp(18), 0, 0)
+                })
+                paper.addView(label("Lista para la próxima anotación.", 12, Color.rgb(126, 117, 91)))
+            } else {
+                paper.addView(label(note.title, 19, Color.rgb(56, 58, 45), true).apply {
+                    typeface = Typeface.create("cursive", Typeface.NORMAL); setPadding(0, dp(10), 0, dp(5))
+                })
+                val stamp = runCatching {
+                    SimpleDateFormat("dd/MM/yyyy · HH:mm", Locale("es", "AR")).format(Date(note.stamp.toLong()))
+                }.getOrDefault("Fecha de registro")
+                paper.addView(label(stamp, 8, Color.rgb(126, 117, 91)).apply { setPadding(0, 0, 0, dp(8)) })
+                paper.addView(label(note.body, 15, Color.rgb(54, 62, 48)).apply {
+                    typeface = Typeface.create("cursive", Typeface.NORMAL)
+                    setLineSpacing(dp(3).toFloat(), 1.0f); setPadding(0, dp(3), 0, dp(8))
+                })
+            }
+            val footer = View(this).apply { setBackgroundColor(Color.rgb(196, 184, 153)) }
+            paper.addView(footer, LinearLayout.LayoutParams(-1, dp(1)))
+            paper.addView(label("VIGÍA  ·  NOTAS DE CAMPO", 7, Color.rgb(133, 124, 99)).apply {
+                gravity = Gravity.END; setPadding(0, dp(7), 0, 0)
+            })
+            return paper
+        }
+        spread.addView(makePage(notes.getOrNull(currentNoteIndex), currentNoteIndex + 1),
+            LinearLayout.LayoutParams(0, dp(360), 1f))
+        val spiral = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(2), dp(3), dp(2), dp(3))
+            background = shape(Color.rgb(104, 91, 70), 4)
+        }
+        repeat(11) {
+            val ring = View(this).apply {
+                background = GradientDrawable().apply {
+                    setColor(Color.TRANSPARENT); setStroke(dp(2), Color.rgb(207, 207, 190))
+                    cornerRadius = dp(8).toFloat()
+                }
+            }
+            spiral.addView(ring, LinearLayout.LayoutParams(dp(12), dp(13)).apply {
+                topMargin = dp(5); bottomMargin = dp(5)
+            })
+        }
+        spread.addView(spiral, LinearLayout.LayoutParams(dp(18), dp(350)))
+        spread.addView(makePage(notes.getOrNull(currentNoteIndex + 1), currentNoteIndex + 2),
+            LinearLayout.LayoutParams(0, dp(360), 1f))
+        leather.addView(spread, LinearLayout.LayoutParams(-1, -2))
+        leather.addView(label("DOS PÁGINAS ABIERTAS · ESPIRAL METÁLICO · PAPEL DE CAMPO", 8, Color.rgb(225, 201, 164)).apply {
+            gravity = Gravity.CENTER; setPadding(0, dp(9), 0, 0)
+        })
+        var downX = 0f
+        spread.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> { downX = event.x; true }
+                MotionEvent.ACTION_UP -> {
+                    val delta = event.x - downX
+                    if (kotlin.math.abs(delta) > dp(45)) turnNotebookPage(if (delta < 0) 2 else -2, spread, notes.size)
+                    true
+                }
+                else -> true
             }
         }
-        if (store.notes().isEmpty()) empty("Todavía no hay registros. El primero lo escribís vos.")
+        content.addView(leather, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        val previous = Button(this).apply {
+            text = "‹  ANTERIOR"; isAllCaps = false; textSize = 11f
+            isEnabled = currentNoteIndex > 0
+            setTextColor(if (isEnabled) Color.rgb(35, 47, 39) else muted)
+            background = shape(if (isEnabled) accent else panel, 10)
+            setOnClickListener { turnNotebookPage(-2, spread, notes.size) }
+        }
+        val lastShown = (currentNoteIndex + 2).coerceAtMost(notes.size)
+        val counter = label("PÁGS. ${currentNoteIndex + 1}–$lastShown / ${notes.size}", 10, muted, true).apply { gravity = Gravity.CENTER }
+        val next = Button(this).apply {
+            text = "SIGUIENTE  ›"; isAllCaps = false; textSize = 11f
+            isEnabled = currentNoteIndex + 2 < notes.size
+            setTextColor(if (isEnabled) Color.rgb(35, 47, 39) else muted)
+            background = shape(if (isEnabled) accent else panel, 10)
+            setOnClickListener { turnNotebookPage(2, spread, notes.size) }
+        }
+        controls.addView(previous, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(5) })
+        controls.addView(counter, LinearLayout.LayoutParams(dp(112), dp(46)))
+        controls.addView(next, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(5) })
+        content.addView(controls, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        action("＋  NUEVA ANOTACIÓN") { noteDialog() }
+        action("ELIMINAR ESTA PÁGINA") {
+            confirmDelete("¿Eliminar la anotación de esta página?") {
+                store.deleteNote(notes[currentNoteIndex].id)
+                currentNoteIndex = 0
+                render()
+            }
+        }
+    }
+
+    private fun turnNotebookPage(direction: Int, sheet: View, total: Int) {
+        val target = (currentNoteIndex + direction).coerceIn(0, ((total - 1) / 2) * 2)
+        if (target == currentNoteIndex) return
+        sheet.pivotX = if (direction > 0) 0f else sheet.width.toFloat()
+        sheet.pivotY = sheet.height / 2f
+        sheet.animate().rotationY(if (direction > 0) -42f else 42f).setDuration(220)
+            .withEndAction { currentNoteIndex = target; render() }.start()
     }
 
     private fun tasksPage() {
@@ -147,24 +324,211 @@ class MainActivity : Activity() {
     }
 
     private fun bearingPage() {
-        section("RUMBO", "Calculadora geográfica offline. El núcleo de cálculo está escrito en C++ nativo.")
-        val fields = listOf("Latitud de origen", "Longitud de origen", "Latitud de destino", "Longitud de destino").map { name ->
-            val e = EditText(this).apply { hint = name; setHintTextColor(muted); setTextColor(white); textSize = 15f; inputType = 12290; background = shape(panel, 10); setPadding(dp(12), dp(10), dp(12), dp(10)) }
-            content.addView(e, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) }); e
+        section("RUMBO", "PLANIFICADOR DE TRAYECTOS · Buscá dos localidades y calculá el recorrido por caminos.")
+        val originInput = EditText(this).apply {
+            hint = "Localidad de origen (ej. Chazón, Córdoba)"
+            setSingleLine(true); setTextColor(white); setHintTextColor(muted); textSize = 15f
+            setPadding(dp(14), dp(12), dp(14), dp(12)); background = shape(panel, 11)
         }
-        val result = label("Ingresá dos coordenadas para calcular distancia y orientación.", 15, muted)
+        val destinationInput = EditText(this).apply {
+            hint = "Localidad de destino (ej. Villa María, Córdoba)"
+            setSingleLine(true); setTextColor(white); setHintTextColor(muted); textSize = 15f
+            setPadding(dp(14), dp(12), dp(14), dp(12)); background = shape(panel, 11)
+        }
+        content.addView(label("DESDE", 10, accent, true))
+        content.addView(originInput, LinearLayout.LayoutParams(-1, dp(54)).apply { bottomMargin = dp(10) })
+        content.addView(label("HASTA", 10, accent, true))
+        content.addView(destinationInput, LinearLayout.LayoutParams(-1, dp(54)).apply { bottomMargin = dp(12) })
+        val result = label("Escribí las dos localidades para calcular el trayecto.", 15, muted)
         content.addView(result)
-        action("CALCULAR DISTANCIA Y RUMBO") {
-            try {
-                val v = fields.map { it.text.toString().trim().replace(',', '.').toDouble() }
-                require(v[0] in -90.0..90.0 && v[2] in -90.0..90.0 && v[1] in -180.0..180.0 && v[3] in -180.0..180.0)
-                val km = NativeCore.distanceKm(v[0], v[1], v[2], v[3])
-                val bearing = NativeCore.bearingDegrees(v[0], v[1], v[2], v[3])
-                result.text = String.format(Locale.getDefault(), "DISTANCIA  %.3f km\nRUMBO  %.1f°", km, bearing)
-                result.setTextColor(accent)
-            } catch (_: Exception) { result.text = "Coordenadas inválidas. Latitud: −90 a 90. Longitud: −180 a 180."; result.setTextColor(Color.rgb(255, 170, 130)) }
+        val mapFrame = FrameLayout(this).apply {
+            background = shape(Color.rgb(231, 228, 215), 12)
+            minimumHeight = dp(280)
         }
-        card("REFERENCIA") { addView(label("0° Norte · 90° Este · 180° Sur · 270° Oeste. La distancia usa el modelo Haversine sobre la esfera terrestre.", 13, muted)) }
+        val map = WebView(this).apply {
+            setBackgroundColor(Color.rgb(231, 228, 215))
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+        }
+        mapFrame.addView(map, FrameLayout.LayoutParams(-1, dp(300)))
+        content.addView(mapFrame, LinearLayout.LayoutParams(-1, dp(300)).apply { topMargin = dp(10); bottomMargin = dp(10) })
+        val saved = getSharedPreferences("vigia_routes", MODE_PRIVATE)
+        action("CALCULAR DISTANCIA Y MOSTRAR RECORRIDO") {
+            val from = originInput.text.toString().trim()
+            val to = destinationInput.text.toString().trim()
+            if (from.isBlank() || to.isBlank()) {
+                result.text = "Completá el origen y el destino."
+                return@action
+            }
+            result.text = "Buscando localidades y calculando la ruta…"
+            result.setTextColor(accent)
+            Thread {
+                try {
+                    val route = RoutePlanner.calculate(from, to)
+                    val html = RoutePlanner.mapHtml(route)
+                    runOnUiThread {
+                        result.text = String.format(Locale("es", "AR"),
+                            "RECORRIDO POR CAMINOS  %.1f km\nTiempo estimado  %s\nDistancia directa  %.1f km\nRumbo inicial  %.1f°",
+                            route.distanceKm, RoutePlanner.durationLabel(route.durationSeconds),
+                            route.directKm, route.initialBearing)
+                        result.setTextColor(accent)
+                        map.loadDataWithBaseURL("https://vigia.local/", html, "text/html", "UTF-8", null)
+                        saved.edit().putString("last_from", from).putString("last_to", to)
+                            .putString("last_route", route.toJson()).apply()
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        result.text = "No se pudo calcular: ${e.message ?: "revisá los nombres o la conexión"}"
+                        result.setTextColor(Color.rgb(255, 170, 130))
+                    }
+                }
+            }.start()
+        }
+        action("GUARDAR RECORRIDO EN ESTE TELÉFONO") {
+            val json = saved.getString("last_route", null)
+            if (json.isNullOrBlank()) {
+                Toast.makeText(this, "Primero calculá un recorrido.", Toast.LENGTH_SHORT).show()
+            } else {
+                saved.edit().putString("saved_route", json)
+                    .putString("saved_from", saved.getString("last_from", ""))
+                    .putString("saved_to", saved.getString("last_to", "")).apply()
+                Toast.makeText(this, "Recorrido guardado para consultarlo después.", Toast.LENGTH_LONG).show()
+            }
+        }
+        val savedFrom = saved.getString("saved_from", null)
+        val savedTo = saved.getString("saved_to", null)
+        if (!savedFrom.isNullOrBlank() && !savedTo.isNullOrBlank()) {
+            action("CARGAR ÚLTIMO RECORRIDO GUARDADO") {
+                originInput.setText(savedFrom); destinationInput.setText(savedTo)
+                val json = saved.getString("saved_route", null)
+                if (!json.isNullOrBlank()) {
+                    runCatching {
+                        val route = RoutePlanner.fromJson(json)
+                        result.text = String.format(Locale("es", "AR"),
+                            "RECORRIDO POR CAMINOS  %.1f km\nTiempo estimado  %s\nDistancia directa  %.1f km\nRumbo inicial  %.1f°",
+                            route.distanceKm, RoutePlanner.durationLabel(route.durationSeconds),
+                            route.directKm, route.initialBearing)
+                        map.loadDataWithBaseURL("https://vigia.local/", RoutePlanner.mapHtml(route), "text/html", "UTF-8", null)
+                    }.onFailure { Toast.makeText(this, "No se pudo abrir el recorrido guardado.", Toast.LENGTH_SHORT).show() }
+                }
+            }
+        }
+        card("CÓMO FUNCIONA") {
+            addView(label("La ruta se calcula por la red vial de OpenStreetMap. Al calcular, los nombres de las localidades se envían a sus servicios públicos para buscar los puntos y resolver el camino. Se necesita conexión para buscar y cargar el mapa. Los recorridos guardados quedan en el teléfono.", 13, muted))
+            addView(label("La distancia por caminos puede ser mayor que la distancia directa. El tiempo es una estimación y no reemplaza las indicaciones de navegación en vivo.", 12, muted))
+        }
+    }
+
+    private fun openMapDownloadDialog() {
+        val fields = listOf(
+            Triple("Latitud del centro", "-33.0800", "lat"),
+            Triple("Longitud del centro", "-63.2700", "lon"),
+            Triple("Radio en kilómetros", "200", "radius"),
+            Triple("Nivel máximo de detalle (8 a 13)", "12", "zoom")
+        )
+        val inputs = fields.map { item ->
+            EditText(this).apply {
+                hint = item.first
+                setSingleLine(true)
+                setText(item.second)
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER or
+                    android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL or
+                    android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+                setTextColor(white)
+                setHintTextColor(muted)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = shape(panel, 9)
+            }
+        }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        form.addView(label("FUENTE: IGN · ARGENTINA", 11, accent, true))
+        form.addView(label("Elegí el centro y la cobertura. La primera descarga está preparada para Chazón y 200 km; podés cambiarla por cualquier otra región.", 13, muted))
+        inputs.forEachIndexed { index, input ->
+            form.addView(label(fields[index].first.uppercase(Locale("es", "AR")), 10, muted, true))
+            form.addView(input, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
+        }
+        AlertDialog.Builder(this)
+            .setTitle("DESCARGAR CARTA TOPOGRÁFICA")
+            .setView(form)
+            .setNegativeButton("CANCELAR", null)
+            .setPositiveButton("DESCARGAR", null)
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val lat = inputs[0].text.toString().trim().replace(',', '.').toDoubleOrNull()
+                        val lon = inputs[1].text.toString().trim().replace(',', '.').toDoubleOrNull()
+                        val radius = inputs[2].text.toString().trim().replace(',', '.').toDoubleOrNull()
+                        val zoom = inputs[3].text.toString().trim().toIntOrNull()
+                        if (lat == null || lon == null || radius == null || zoom == null ||
+                            lat !in -80.0..80.0 || lon !in -180.0..180.0 || radius !in 5.0..500.0 || zoom !in 8..13) {
+                            Toast.makeText(this, "Revisá las coordenadas, el radio (5–500 km) y el detalle (8–13).", Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
+                        dialog.dismiss()
+                        startIgnMapDownload(lat, lon, radius, zoom)
+                    }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun startIgnMapDownload(lat: Double, lon: Double, radius: Double, zoom: Int) {
+        val progress = ProgressDialog(this).apply {
+            setTitle("DESCARGANDO CARTA DEL IGN")
+            setMessage("Preparando la región…")
+            setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
+            isIndeterminate = false
+            max = 100
+            setCancelable(false)
+            show()
+        }
+        Thread {
+            try {
+                val file = OfflineMapDownloader.download(this, lat, lon, radius, zoom) { done, total ->
+                    runOnUiThread {
+                        if (!isFinishing) {
+                            progress.progress = (done * 100 / total).coerceIn(0, 100)
+                            progress.setMessage("Descargando teselas topográficas: $done / $total")
+                        }
+                    }
+                }
+                runOnUiThread {
+                    progress.dismiss()
+                    mapLabeledFile = file
+                    mapShowLabels = true
+                    getSharedPreferences("vigia_maps", MODE_PRIVATE).edit()
+                        .putString("labeled_path", file.absolutePath)
+                        .putBoolean("show_labels", true)
+                        .apply()
+                    origin = null
+                    destination = null
+                    Toast.makeText(this, "Carta IGN descargada y guardada en el teléfono. Ya podés usarla sin internet.", Toast.LENGTH_LONG).show()
+                    render()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    progress.dismiss()
+                    AlertDialog.Builder(this)
+                        .setTitle("NO SE PUDO DESCARGAR")
+                        .setMessage(e.message ?: "Error de conexión con el servicio cartográfico.")
+                        .setPositiveButton("ACEPTAR", null)
+                        .show()
+                }
+            }
+        }.start()
+    }
+
+    private fun pickOfflineMap(requestCode: Int) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        startActivityForResult(intent, requestCode)
     }
 
     private fun section(title: String, subtitle: String) {
@@ -216,6 +580,7 @@ class MainActivity : Activity() {
             val body = values.getOrNull(1)?.trim().orEmpty()
             if (title.isNotEmpty() && body.isNotEmpty()) {
                 store.addNote(title, body)
+                currentNoteIndex = 0
                 render()
             } else {
                 Toast.makeText(this, "Completá el título y las observaciones.", Toast.LENGTH_SHORT).show()
@@ -399,6 +764,29 @@ class MainActivity : Activity() {
                     store.importJson(raw)
                     render()
                     Toast.makeText(this, "Respaldo restaurado.", Toast.LENGTH_LONG).show()
+                }
+                4103, 4104 -> {
+                    val input = contentResolver.openInputStream(data.data!!)
+                        ?: throw IllegalStateException("No se pudo abrir la carta.")
+                    val folder = File(filesDir, "offline-maps").apply { mkdirs() }
+                    val plain = requestCode == 4103
+                    val target = File(folder, if (plain) "carta_sin_nombres.mbtiles" else "carta_con_nombres.mbtiles")
+                    input.use { source -> target.outputStream().use { sink -> source.copyTo(sink) } }
+                    val prefs = getSharedPreferences("vigia_maps", MODE_PRIVATE).edit()
+                    if (plain) {
+                        mapPlainFile = target
+                        prefs.putString("plain_path", target.absolutePath)
+                        mapShowLabels = false
+                    } else {
+                        mapLabeledFile = target
+                        prefs.putString("labeled_path", target.absolutePath)
+                        mapShowLabels = true
+                    }
+                    prefs.putBoolean("show_labels", mapShowLabels).apply()
+                    origin = null
+                    destination = null
+                    Toast.makeText(this, "Carta importada y guardada en el teléfono.", Toast.LENGTH_LONG).show()
+                    render()
                 }
             }
         } catch (e: Exception) {
