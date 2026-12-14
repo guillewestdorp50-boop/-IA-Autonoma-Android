@@ -369,7 +369,7 @@ class MainActivity : Activity() {
                     val html = RoutePlanner.mapHtml(route)
                     runOnUiThread {
                         result.text = String.format(Locale("es", "AR"),
-                            "RECORRIDO POR CAMINOS  %.1f km\\nTiempo estimado  %s\\nDistancia directa  %.1f km\\nRumbo inicial  %.1f°",
+                            "RECORRIDO POR CAMINOS  %.1f km\nTiempo estimado  %s\nDistancia directa  %.1f km\nRumbo inicial  %.1f°",
                             route.distanceKm, RoutePlanner.durationLabel(route.durationSeconds),
                             route.directKm, route.initialBearing)
                         result.setTextColor(accent)
@@ -406,7 +406,7 @@ class MainActivity : Activity() {
                     runCatching {
                         val route = RoutePlanner.fromJson(json)
                         result.text = String.format(Locale("es", "AR"),
-                            "RECORRIDO POR CAMINOS  %.1f km\\nTiempo estimado  %s\\nDistancia directa  %.1f km\\nRumbo inicial  %.1f°",
+                            "RECORRIDO POR CAMINOS  %.1f km\nTiempo estimado  %s\nDistancia directa  %.1f km\nRumbo inicial  %.1f°",
                             route.distanceKm, RoutePlanner.durationLabel(route.durationSeconds),
                             route.directKm, route.initialBearing)
                         map.loadDataWithBaseURL("https://vigia.local/", RoutePlanner.mapHtml(route), "text/html", "UTF-8", null)
@@ -415,7 +415,7 @@ class MainActivity : Activity() {
             }
         }
         card("CÓMO FUNCIONA") {
-            addView(label("La ruta se calcula por la red vial de OpenStreetMap. Se necesita conexión para buscar localidades y calcular un recorrido nuevo. Los recorridos guardados quedan en el teléfono; el mapa base necesita conexión para cargar sus calles.", 13, muted))
+            addView(label("La ruta se calcula por la red vial de OpenStreetMap. Al calcular, los nombres de las localidades se envían a sus servicios públicos para buscar los puntos y resolver el camino. Se necesita conexión para buscar y cargar el mapa. Los recorridos guardados quedan en el teléfono.", 13, muted))
             addView(label("La distancia por caminos puede ser mayor que la distancia directa. El tiempo es una estimación y no reemplaza las indicaciones de navegación en vivo.", 12, muted))
         }
     }
