@@ -24,6 +24,9 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
+      - name: Configure Git object format for this SHA-256 repository
+        run: git config --global init.defaultObjectFormat sha256
+
       - name: Check out exact VIGÍA revision
         uses: actions/checkout@v4
         with:
