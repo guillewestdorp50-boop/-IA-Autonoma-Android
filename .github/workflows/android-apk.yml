@@ -61,6 +61,8 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-metadata.txt
           grep -q "package: name='com.vigia.cuaderno'" apk-metadata.txt
           grep -q "versionName='1.0.0'" apk-metadata.txt
+          grep -q "^application-label:'VIGÍA'" apk-metadata.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           unzip -t "$APK" >/dev/null
           test "$(stat -c%s "$APK")" -gt 100000
           sha256sum "$APK" | tee SHA256SUMS.txt
