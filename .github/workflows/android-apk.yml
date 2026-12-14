@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: vigia-android-release
+  group: vigia-android-release-final
   cancel-in-progress: true
 
 jobs:
