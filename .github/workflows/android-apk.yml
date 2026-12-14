@@ -19,11 +19,6 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
-      - name: Checkout IA Autonoma project
-        uses: actions/checkout@v4
-        with:
-          ref: main
-
       - name: Checkout official llama.cpp Android app
         uses: actions/checkout@v4
         with:
