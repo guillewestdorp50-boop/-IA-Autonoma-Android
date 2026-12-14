@@ -48,3 +48,10 @@ Este documento conserva los incidentes y las medidas preventivas del proyecto pa
 - Escritura mediante teclado Android normal; presentación manuscrita solo al mostrar la anotación.
 - Tareas, Equipo y cálculo de rumbo/distancia deben permanecer como estaban.
 - No alterar datos ni funciones de respaldo/restauración sin necesidad y sin autorización.
+
+
+### 5. Repositorio SHA-256 y runner Git SHA-1
+- **Síntoma:** checkout falla con `fatal: mismatched algorithms: client sha1; server sha256`.
+- **Causa:** el repositorio utiliza formato de objetos SHA-256, pero el `git init` que ejecuta el runner crea por defecto un repositorio SHA-1.
+- **Corrección aplicada:** configurar `init.defaultObjectFormat=sha256` globalmente en el runner antes de ejecutar `actions/checkout`.
+- **Control permanente:** el paso de configuración debe ejecutarse antes del checkout; verificar que el fetch termina correctamente antes de iniciar Gradle.
