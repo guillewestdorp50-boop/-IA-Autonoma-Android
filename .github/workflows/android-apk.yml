@@ -2,6 +2,8 @@ name: Build VIGÍA Android Release
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
     paths:
@@ -22,15 +24,14 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
-      - name: Fetch VIGÍA source archive
-        run: |
-          mkdir -p source
-          curl --fail --location --retry 5 --retry-all-errors --retry-delay 3 \
-            "https://api.github.com/repos/guillewestdorp50-boop/-IA-Autonoma-Android/tarball/refs/heads/main" \
-            -o source.tar.gz
-          tar -xzf source.tar.gz --strip-components=1 -C .
-          test -f app/build.gradle.kts
-          test -f app/src/main/cpp/native-lib.cpp
+      - name: Configure Git object format for this SHA-256 repository
+        run: git config --global init.defaultObjectFormat sha256
+
+      - name: Check out exact VIGÍA revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+          fetch-depth: 1
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -60,7 +61,7 @@ jobs:
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-metadata.txt
           grep -q "package: name='com.vigia.cuaderno'" apk-metadata.txt
-          grep -q "versionName='1.0.2'" apk-metadata.txt
+          grep -q "versionName='1.0.4'" apk-metadata.txt
           grep -q "^application-label:'VIGÍA'" apk-metadata.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           unzip -t "$APK" >/dev/null
