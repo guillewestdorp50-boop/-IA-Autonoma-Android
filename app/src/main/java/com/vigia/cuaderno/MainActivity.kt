@@ -128,7 +128,7 @@ class MainActivity : Activity() {
     private fun bearingPage() {
         section("RUMBO", "Calculadora geográfica offline. El núcleo de cálculo está escrito en C++ nativo.")
         val fields = listOf("Latitud de origen", "Longitud de origen", "Latitud de destino", "Longitud de destino").map { name ->
-            val e = EditText(this).apply { hint = name; setHintTextColor(muted); setTextColor(white); textSize = 15f; inputType = 8194; background = shape(panel, 10); setPadding(dp(12), dp(10), dp(12), dp(10)) }
+            val e = EditText(this).apply { hint = name; setHintTextColor(muted); setTextColor(white); textSize = 15f; inputType = 12290; background = shape(panel, 10); setPadding(dp(12), dp(10), dp(12), dp(10)) }
             content.addView(e, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) }); e
         }
         val result = label("Ingresá dos coordenadas para calcular distancia y orientación.", 15, muted)
