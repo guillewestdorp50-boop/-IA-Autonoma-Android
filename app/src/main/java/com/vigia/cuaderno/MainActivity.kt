@@ -79,7 +79,7 @@ class MainActivity : Activity() {
         card("PANEL DE SITUACIÓN") {
             addView(label("Preparado para salir.", 22, white, true))
             addView(label("Tu registro, tus pendientes y tu equipo. Sin conexión.", 14, muted))
-            rowStats("REGISTROS", notes.size.toString(), "PENDIENTES", tasks.count { !it.done }.toString(), "ELEMENTOS", gear.size.toString())
+            addView(rowStats("REGISTROS", notes.size.toString(), "PENDIENTES", tasks.count { !it.done }.toString(), "ELEMENTOS", gear.size.toString()))
         }
         card("ACCESO RÁPIDO") {
             action("＋  Nuevo registro") { noteDialog() }
@@ -160,14 +160,14 @@ class MainActivity : Activity() {
         val b = Button(this).apply { this.text = text; textSize = 13f; isAllCaps = false; setTextColor(bg); background = shape(accent, 12); setOnClickListener { run() } }
         content.addView(b, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
     }
-    private fun rowStats(a: String, av: String, b: String, bv: String, c: String, cv: String) {
+    private fun rowStats(a: String, av: String, b: String, bv: String, c: String, cv: String): LinearLayout {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(18), 0, dp(2)) }
         listOf(a to av, b to bv, c to cv).forEach { pair ->
             val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             col.addView(label(pair.second, 24, accent, true)); col.addView(label(pair.first, 9, muted, true))
             row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
         }
-        addView(row)
+        return row
     }
     private fun empty(msg: String) { content.addView(label(msg, 14, muted).apply { gravity = Gravity.CENTER; setPadding(dp(20), dp(26), dp(20), dp(26)) }) }
     private fun label(text: String, size: Int, color: Int, bold: Boolean = false) = TextView(this).apply {
