@@ -62,11 +62,31 @@ jobs:
           printf '\n# IA Autonoma build metadata\n' >> android/gradle.properties
           echo "org.gradle.caching=true" >> android/gradle.properties
 
-      - name: Build optimized release APK
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('upstream/examples/llama.android/**/*.gradle*', 'upstream/examples/llama.android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Build optimized release APK with retry
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon --stacktrace assembleRelease
+          for attempt in 1 2 3 4; do
+            echo "Compilación, intento $attempt de 4"
+            if ./gradlew --no-daemon --stacktrace --max-workers=2 assembleRelease; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              sleep $((attempt * 30))
+            fi
+          done
+          echo "Gradle no pudo completar la compilación después de 4 intentos."
+          exit 1
 
       - name: Publish APK artifact
         uses: actions/upload-artifact@v4
