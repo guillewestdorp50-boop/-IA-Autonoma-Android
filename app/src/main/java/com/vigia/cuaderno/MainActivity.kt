@@ -127,9 +127,10 @@ class MainActivity : Activity() {
             action("＋  Agregar equipo") { gearDialog() }
         }
         card("PRIVACIDAD Y CONTROL") {
-            addView(label("VIGÍA guarda tus datos localmente. No solicita cuenta, ubicación ni micrófono. Internet se usa solo si vos iniciás una descarga de mapas; después RUMBO funciona sin conexión.", 14, muted))
-            action("Exportar respaldo JSON") { createBackup() }
-            action("Importar respaldo JSON") { confirmImport() }
+            addView(label("Esta es la edición paralela de migración. La instalación anterior permanece intacta. Primero exportá allí un respaldo JSON; después elegí ese archivo acá para recuperar registros, tareas y equipo.", 14, muted))
+            action("①  IMPORTAR RESPALDO DE LA VERSIÓN ANTERIOR") { confirmImport() }
+            action("②  Exportar respaldo JSON") { createBackup() }
+            addView(label("Los datos importados quedan guardados localmente en este teléfono. La aplicación anterior no se modifica ni se desinstala.", 12, accent))
         }
     }
 
