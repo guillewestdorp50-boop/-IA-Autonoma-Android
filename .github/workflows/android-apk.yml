@@ -24,6 +24,8 @@ jobs:
     steps:
       - name: Checkout VIGÍA
         uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
 
       - name: Set up Java
         uses: actions/setup-java@v4
