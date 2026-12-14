@@ -69,10 +69,13 @@ object RoutePlanner {
     }
 
     fun calculate(from: String, to: String): PlannedRoute {
-        val a = geocode(from)
+        // Mantener separados y con nombre explícito los dos extremos evita invertir DESDE/HASTA.
+        val originResult = geocode(from)
         Thread.sleep(1100) // Nominatim usage policy: keep requests spaced.
-        val b = geocode(to)
-        val coords = "${a.second.lon},${a.second.lat};${b.second.lon},${b.second.lat}"
+        val destinationResult = geocode(to)
+        val originPoint = originResult.second
+        val destinationPoint = destinationResult.second
+        val coords = "${originPoint.lon},${originPoint.lat};${destinationPoint.lon},${destinationPoint.lat}"
         val routeJson = JSONObject(request("https://router.project-osrm.org/route/v1/driving/$coords?overview=full&geometries=geojson&steps=true"))
         if (routeJson.optString("code") != "Ok") throw IllegalStateException("No hay una ruta vial disponible entre esas localidades.")
         val route = routeJson.getJSONArray("routes").getJSONObject(0)
@@ -82,9 +85,24 @@ object RoutePlanner {
             val p = raw.getJSONArray(i)
             points += RoutePoint(p.getDouble(1), p.getDouble(0))
         }
-        return PlannedRoute(a.first, b.first, a.second, b.second,
-            route.getDouble("distance") / 1000.0, route.getDouble("duration"),
-            haversine(a.second, b.second), bearing(a.second, b.second), points)
+        // Algunas respuestas de proveedores pueden traer la geometría invertida: normalizarla
+        // para que el primer punto siempre sea DESDE y el último siempre sea HASTA.
+        if (points.size >= 2) {
+            val forwardError = haversine(points.first(), originPoint) + haversine(points.last(), destinationPoint)
+            val reverseError = haversine(points.first(), destinationPoint) + haversine(points.last(), originPoint)
+            if (reverseError < forwardError) points.reverse()
+        }
+        return PlannedRoute(
+            fromName = originResult.first,
+            toName = destinationResult.first,
+            start = originPoint,
+            end = destinationPoint,
+            distanceKm = route.getDouble("distance") / 1000.0,
+            durationSeconds = route.getDouble("duration"),
+            directKm = haversine(originPoint, destinationPoint),
+            initialBearing = bearing(originPoint, destinationPoint),
+            geometry = points
+        )
     }
 
     private fun haversine(a: RoutePoint, b: RoutePoint): Double {
@@ -123,8 +141,8 @@ object RoutePlanner {
         return """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;width:100%;margin:0;padding:0;background:#e7e4d7;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}.leaflet-container{touch-action:none;overscroll-behavior:contain}.leaflet-control-attribution{font-size:9px}</style></head><body><div id="map"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>
 const map=L.map('map',{zoomControl:true,touchZoom:true,dragging:true,scrollWheelZoom:true,doubleClickZoom:true,boxZoom:true,keyboard:true,tap:true});L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
 const path=[$path];const line=L.polyline(path,{color:'#365c42',weight:5,opacity:.9}).addTo(map);
-L.marker([${route.start.lat},${route.start.lon}]).addTo(map).bindPopup('Origen: '+$from);
-L.marker([${route.end.lat},${route.end.lon}]).addTo(map).bindPopup('Destino: '+$to);
+L.marker([${route.start.lat},${route.start.lon}]).addTo(map).bindPopup('INICIO · DESDE: '+$from).bindTooltip('DESDE',{permanent:true,direction:'top'});
+L.marker([${route.end.lat},${route.end.lon}]).addTo(map).bindPopup('DESTINO · HASTA: '+$to).bindTooltip('HASTA',{permanent:true,direction:'top'});
 map.fitBounds(line.getBounds(),{padding:[28,28]});setTimeout(()=>map.invalidateSize(),120);
 </script></body></html>"""
     }
