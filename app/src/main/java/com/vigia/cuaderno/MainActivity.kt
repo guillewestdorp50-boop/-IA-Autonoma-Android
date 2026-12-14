@@ -121,141 +121,142 @@ class MainActivity : Activity() {
 
     private fun notesPage() {
         val notes = store.notes()
-        section("BITÁCORA", "CUADERNO DE CAMPO · Tus observaciones, escritas a mano en cada página.")
+        section("BITÁCORA", "DIARIO DE EXPLORACIÓN · CUADERNO ABIERTO")
         if (notes.isEmpty()) {
             val cover = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 setPadding(dp(26), dp(34), dp(26), dp(34))
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.LEFT_RIGHT,
-                    intArrayOf(Color.rgb(75, 48, 31), Color.rgb(112, 75, 43), Color.rgb(63, 42, 30))
-                ).apply { cornerRadius = dp(12).toFloat(); setStroke(dp(2), Color.rgb(151, 112, 70)) }
+                background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(Color.rgb(75, 48, 31), Color.rgb(112, 75, 43), Color.rgb(63, 42, 30)))
+                    .apply { cornerRadius = dp(12).toFloat(); setStroke(dp(2), Color.rgb(151, 112, 70)) }
             }
             cover.addView(label("V I G Í A", 14, Color.rgb(231, 207, 158), true).apply { gravity = Gravity.CENTER })
-            cover.addView(label("CUADERNO DE CAMPO", 23, Color.rgb(245, 226, 188), true).apply {
-                gravity = Gravity.CENTER
-                setPadding(0, dp(16), 0, dp(10))
-            })
+            cover.addView(label("CUADERNO DE CAMPO", 23, Color.rgb(245, 226, 188), true).apply { gravity = Gravity.CENTER; setPadding(0, dp(16), 0, dp(10)) })
             cover.addView(label("OBSERVACIONES · DESCUBRIMIENTOS · NATURALEZA", 9, Color.rgb(221, 195, 150)).apply { gravity = Gravity.CENTER })
-            cover.addView(label("Un cuaderno nuevo espera tus primeras anotaciones.", 14, Color.rgb(239, 222, 190)).apply {
-                gravity = Gravity.CENTER
-                setPadding(0, dp(30), 0, dp(18))
-            })
-            content.addView(cover, LinearLayout.LayoutParams(-1, dp(390)).apply { bottomMargin = dp(12) })
+            cover.addView(label("Un cuaderno nuevo espera tus primeras anotaciones.", 14, Color.rgb(239, 222, 190)).apply { gravity = Gravity.CENTER; setPadding(0, dp(30), 0, dp(18)) })
+            content.addView(cover, LinearLayout.LayoutParams(-1, dp(300)))
             action("＋  ABRIR Y ESCRIBIR LA PRIMERA PÁGINA") { noteDialog() }
             return
         }
-
-        currentNoteIndex = currentNoteIndex.coerceIn(0, notes.lastIndex)
-        val note = notes[currentNoteIndex]
+        currentNoteIndex = (currentNoteIndex.coerceIn(0, notes.lastIndex) / 2) * 2
         val leather = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(12), dp(10), dp(12))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(Color.rgb(55, 37, 27), Color.rgb(91, 61, 39), Color.rgb(48, 34, 27))
-            ).apply { cornerRadius = dp(13).toFloat(); setStroke(dp(2), Color.rgb(135, 98, 62)) }
-            elevation = dp(7).toFloat()
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.rgb(43, 29, 22), Color.rgb(105, 69, 43), Color.rgb(43, 29, 22)))
+                .apply { cornerRadius = dp(14).toFloat(); setStroke(dp(2), Color.rgb(157, 115, 70)) }
+            elevation = dp(8).toFloat()
         }
-        leather.addView(label("V I G Í A     ·     DIARIO DE EXPLORACIÓN", 9, Color.rgb(228, 202, 159), true).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(9))
+        leather.addView(label("V I G Í A     ·     DIARIO DE EXPLORACIÓN", 10, Color.rgb(235, 211, 171), true).apply {
+            gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(9))
         })
-        val openBook = LinearLayout(this).apply {
+        val spread = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = shape(Color.rgb(221, 208, 177), 5)
-            setPadding(dp(5), dp(6), dp(8), dp(6))
-            cameraDistance = 12000f
-        }
-        val spine = View(this).apply {
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(160, 143, 111))
-                cornerRadius = dp(2).toFloat()
-            }
-        }
-        openBook.addView(spine, LinearLayout.LayoutParams(dp(5), -1))
-        val paper = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(17), dp(18), dp(14), dp(15))
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(244, 237, 215))
-                cornerRadius = dp(3).toFloat()
-                setStroke(dp(1), Color.rgb(204, 190, 157))
-            }
-            elevation = dp(2).toFloat()
-        }
-        paper.addView(label("BITÁCORA  /  REGISTRO ${notes.size - currentNoteIndex}", 9, Color.rgb(112, 111, 86), true))
-        paper.addView(label(note.title, 24, Color.rgb(56, 58, 45), true).apply {
-            typeface = Typeface.create("cursive", Typeface.NORMAL)
-            setPadding(0, dp(15), 0, dp(7))
-        })
-        val stamp = runCatching {
-            SimpleDateFormat("dd 'de' MMMM 'de' yyyy · HH:mm", Locale("es", "AR")).format(Date(note.stamp.toLong()))
-        }.getOrDefault("Fecha de registro")
-        paper.addView(label(stamp, 10, Color.rgb(126, 117, 91)).apply {
-            setPadding(0, 0, 0, dp(15))
-        })
-        paper.addView(label(note.body, 21, Color.rgb(54, 62, 48)).apply {
-            typeface = Typeface.create("cursive", Typeface.NORMAL)
-            setLineSpacing(dp(5).toFloat(), 1.02f)
-            setPadding(0, dp(5), 0, dp(14))
-        })
-        paper.addView(View(this).apply { setBackgroundColor(Color.rgb(196, 184, 153)) },
-            LinearLayout.LayoutParams(-1, dp(1)))
-        paper.addView(label("VIGÍA  ·  NOTAS DE CAMPO", 8, Color.rgb(133, 124, 99)).apply {
-            gravity = Gravity.END
-            setPadding(0, dp(10), 0, 0)
-        })
-        openBook.addView(paper, LinearLayout.LayoutParams(0, -2, 1f))
-        leather.addView(openBook, LinearLayout.LayoutParams(-1, -2))
-        leather.addView(label("DESLIZÁ LA PÁGINA O USÁ LAS FLECHAS PARA RECORRER EL CUADERNO", 8, Color.rgb(225, 201, 164)).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(10), 0, 0)
+            background = shape(Color.rgb(196, 177, 140), 5)
+            setPadding(dp(5), dp(6), dp(5), dp(6))
+            cameraDistance = 16000f
+        }
+        fun makePage(note: Note?, pageNumber: Int): LinearLayout {
+            val paper = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(13), dp(12), dp(10))
+                background = GradientDrawable().apply {
+                    setColor(Color.rgb(244, 237, 215)); cornerRadius = dp(3).toFloat()
+                    setStroke(dp(1), Color.rgb(204, 190, 157))
+                }
+                elevation = dp(2).toFloat()
+            }
+            paper.addView(label("BITÁCORA  /  PÁGINA $pageNumber", 8, Color.rgb(112, 111, 86), true))
+            if (note == null) {
+                paper.addView(label("Página en blanco", 18, Color.rgb(105, 103, 85)).apply {
+                    typeface = Typeface.create("cursive", Typeface.NORMAL); setPadding(0, dp(18), 0, 0)
+                })
+                paper.addView(label("Lista para la próxima anotación.", 12, Color.rgb(126, 117, 91)))
+            } else {
+                paper.addView(label(note.title, 19, Color.rgb(56, 58, 45), true).apply {
+                    typeface = Typeface.create("cursive", Typeface.NORMAL); setPadding(0, dp(10), 0, dp(5))
+                })
+                val stamp = runCatching {
+                    SimpleDateFormat("dd/MM/yyyy · HH:mm", Locale("es", "AR")).format(Date(note.stamp.toLong()))
+                }.getOrDefault("Fecha de registro")
+                paper.addView(label(stamp, 8, Color.rgb(126, 117, 91)).apply { setPadding(0, 0, 0, dp(8)) })
+                paper.addView(label(note.body, 15, Color.rgb(54, 62, 48)).apply {
+                    typeface = Typeface.create("cursive", Typeface.NORMAL)
+                    setLineSpacing(dp(3).toFloat(), 1.0f); setPadding(0, dp(3), 0, dp(8))
+                })
+            }
+            val footer = View(this).apply { setBackgroundColor(Color.rgb(196, 184, 153)) }
+            paper.addView(footer, LinearLayout.LayoutParams(-1, dp(1)))
+            paper.addView(label("VIGÍA  ·  NOTAS DE CAMPO", 7, Color.rgb(133, 124, 99)).apply {
+                gravity = Gravity.END; setPadding(0, dp(7), 0, 0)
+            })
+            return paper
+        }
+        spread.addView(makePage(notes.getOrNull(currentNoteIndex), currentNoteIndex + 1),
+            LinearLayout.LayoutParams(0, dp(360), 1f))
+        val spiral = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(2), dp(3), dp(2), dp(3))
+            background = shape(Color.rgb(104, 91, 70), 4)
+        }
+        repeat(11) {
+            val ring = View(this).apply {
+                background = GradientDrawable().apply {
+                    setColor(Color.TRANSPARENT); setStroke(dp(2), Color.rgb(207, 207, 190))
+                    cornerRadius = dp(8).toFloat()
+                }
+            }
+            spiral.addView(ring, LinearLayout.LayoutParams(dp(12), dp(13)).apply {
+                topMargin = dp(5); bottomMargin = dp(5)
+            })
+        }
+        spread.addView(spiral, LinearLayout.LayoutParams(dp(18), dp(350)))
+        spread.addView(makePage(notes.getOrNull(currentNoteIndex + 1), currentNoteIndex + 2),
+            LinearLayout.LayoutParams(0, dp(360), 1f))
+        leather.addView(spread, LinearLayout.LayoutParams(-1, -2))
+        leather.addView(label("DOS PÁGINAS ABIERTAS · ESPIRAL METÁLICO · PAPEL DE CAMPO", 8, Color.rgb(225, 201, 164)).apply {
+            gravity = Gravity.CENTER; setPadding(0, dp(9), 0, 0)
         })
         var downX = 0f
-        openBook.setOnTouchListener { _, event ->
+        spread.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> { downX = event.x; true }
                 MotionEvent.ACTION_UP -> {
                     val delta = event.x - downX
-                    if (kotlin.math.abs(delta) > dp(45)) {
-                        turnNotebookPage(if (delta < 0) 1 else -1, openBook, notes.size)
-                    }
+                    if (kotlin.math.abs(delta) > dp(45)) turnNotebookPage(if (delta < 0) 2 else -2, spread, notes.size)
                     true
                 }
                 else -> true
             }
         }
         content.addView(leather, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-
-        val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         val previous = Button(this).apply {
             text = "‹  ANTERIOR"; isAllCaps = false; textSize = 11f
             isEnabled = currentNoteIndex > 0
             setTextColor(if (isEnabled) Color.rgb(35, 47, 39) else muted)
             background = shape(if (isEnabled) accent else panel, 10)
-            setOnClickListener { turnNotebookPage(-1, openBook, notes.size) }
+            setOnClickListener { turnNotebookPage(-2, spread, notes.size) }
         }
-        val counter = label("PÁGINA ${currentNoteIndex + 1} / ${notes.size}", 10, muted, true).apply { gravity = Gravity.CENTER }
+        val lastShown = (currentNoteIndex + 2).coerceAtMost(notes.size)
+        val counter = label("PÁGS. ${currentNoteIndex + 1}–$lastShown / ${notes.size}", 10, muted, true).apply { gravity = Gravity.CENTER }
         val next = Button(this).apply {
             text = "SIGUIENTE  ›"; isAllCaps = false; textSize = 11f
-            isEnabled = currentNoteIndex < notes.lastIndex
+            isEnabled = currentNoteIndex + 2 < notes.size
             setTextColor(if (isEnabled) Color.rgb(35, 47, 39) else muted)
             background = shape(if (isEnabled) accent else panel, 10)
-            setOnClickListener { turnNotebookPage(1, openBook, notes.size) }
+            setOnClickListener { turnNotebookPage(2, spread, notes.size) }
         }
         controls.addView(previous, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(5) })
-        controls.addView(counter, LinearLayout.LayoutParams(dp(92), dp(46)))
+        controls.addView(counter, LinearLayout.LayoutParams(dp(112), dp(46)))
         controls.addView(next, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(5) })
         content.addView(controls, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         action("＋  NUEVA ANOTACIÓN") { noteDialog() }
         action("ELIMINAR ESTA PÁGINA") {
-            confirmDelete("¿Eliminar esta anotación del cuaderno?") {
-                store.deleteNote(note.id)
+            confirmDelete("¿Eliminar la anotación de esta página?") {
+                store.deleteNote(notes[currentNoteIndex].id)
                 currentNoteIndex = 0
                 render()
             }
@@ -263,15 +264,12 @@ class MainActivity : Activity() {
     }
 
     private fun turnNotebookPage(direction: Int, sheet: View, total: Int) {
-        val target = (currentNoteIndex + direction).coerceIn(0, total - 1)
+        val target = (currentNoteIndex + direction).coerceIn(0, ((total - 1) / 2) * 2)
         if (target == currentNoteIndex) return
         sheet.pivotX = if (direction > 0) 0f else sheet.width.toFloat()
         sheet.pivotY = sheet.height / 2f
-        sheet.animate().rotationY(if (direction > 0) -72f else 72f).setDuration(170)
-            .withEndAction {
-                currentNoteIndex = target
-                render()
-            }.start()
+        sheet.animate().rotationY(if (direction > 0) -42f else 42f).setDuration(220)
+            .withEndAction { currentNoteIndex = target; render() }.start()
     }
 
     private fun tasksPage() {
