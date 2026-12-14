@@ -45,7 +45,7 @@ class MainActivity : Activity() {
                 text = s; textSize = 9f; isAllCaps = false; setTextColor(if (page == i) bg else muted)
                 background = shape(if (page == i) accent else panel, 10)
                 setPadding(dp(5), 0, dp(5), 0)
-                setOnClickListener { page = i; render(); buildNavSelection() }
+                setOnClickListener { page = i; buildNavSelection() }
             }
             nav.addView(b, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(3) })
         }
@@ -88,7 +88,8 @@ class MainActivity : Activity() {
         }
         card("PRIVACIDAD Y CONTROL") {
             addView(label("VIGÍA guarda todo localmente en una base SQLite del teléfono. No solicita cuenta, ubicación, micrófono ni conexión a internet.", 14, muted))
-            action("Exportar mi respaldo") { shareBackup() }
+            action("Exportar respaldo JSON") { createBackup() }
+            action("Importar respaldo JSON") { confirmImport() }
         }
     }
 
@@ -99,6 +100,7 @@ class MainActivity : Activity() {
             card(n.title) {
                 addView(label(n.body, 14, white))
                 addView(label("REGISTRO · " + runCatching { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(n.stamp.toLong())) }.getOrDefault("fecha guardada"), 10, muted))
+                action("Eliminar registro") { confirmDelete("¿Eliminar este registro?") { store.deleteNote(n.id); render() } }
             }
         }
         if (store.notes().isEmpty()) empty("Todavía no hay registros. El primero lo escribís vos.")
@@ -110,7 +112,13 @@ class MainActivity : Activity() {
         store.tasks().forEach { t ->
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = shape(panel, 14); setPadding(dp(10), dp(5), dp(10), dp(5)) }
             val check = CheckBox(this).apply { text = t.text; textSize = 15f; setTextColor(white); isChecked = t.done; buttonTintList = android.content.res.ColorStateList.valueOf(accent); setOnCheckedChangeListener { _, checked -> store.toggleTask(t.id, checked); render() } }
-            line.addView(check, LinearLayout.LayoutParams(-1, -2))
+            line.addView(check, LinearLayout.LayoutParams(0, -2, 1f))
+            val remove = Button(this).apply {
+                text = "×"; textSize = 20f; isAllCaps = false; setTextColor(white)
+                background = shape(Color.rgb(70, 48, 45), 10)
+                setOnClickListener { confirmDelete("¿Eliminar esta tarea?") { store.deleteTask(t.id); render() } }
+            }
+            line.addView(remove, LinearLayout.LayoutParams(dp(44), dp(44)))
             content.addView(line, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
         if (store.tasks().isEmpty()) empty("No hay tareas pendientes. Buen momento para planificar.")
@@ -120,7 +128,16 @@ class MainActivity : Activity() {
         section("EQUIPO", "Inventario rápido: qué llevás y en qué cantidad.")
         action("＋  Añadir elemento") { gearDialog() }
         store.gear().forEach { g ->
-            card(g.name) { addView(label("CANTIDAD     ${g.quantity}", 13, accent, true)) }
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = shape(panel, 14); setPadding(dp(12), dp(7), dp(8), dp(7)) }
+            val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            details.addView(label(g.name, 15, white, true))
+            details.addView(label("CANTIDAD  ${g.quantity}", 11, accent))
+            line.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+            val minus = Button(this).apply { text = "−"; isAllCaps = false; setTextColor(white); background = shape(Color.rgb(48, 62, 59), 9); setOnClickListener { store.setGearQuantity(g.id, g.quantity - 1); render() } }
+            val plus = Button(this).apply { text = "+"; isAllCaps = false; setTextColor(bg); background = shape(accent, 9); setOnClickListener { store.setGearQuantity(g.id, g.quantity + 1); render() } }
+            line.addView(minus, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(5) })
+            line.addView(plus, LinearLayout.LayoutParams(dp(42), dp(42)))
+            content.addView(line, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
         if (store.gear().isEmpty()) empty("Tu inventario está vacío.")
     }
@@ -199,8 +216,55 @@ class MainActivity : Activity() {
             val n = name.text.toString().trim(); if (n.isNotEmpty()) { store.addGear(n, qty.text.toString().toIntOrNull() ?: 1); render() }
         }.show()
     }
-    private fun shareBackup() {
-        val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, "Respaldo VIGÍA"); putExtra(Intent.EXTRA_TEXT, store.exportText()) }
-        startActivity(Intent.createChooser(send, "Guardar o compartir respaldo"))
+    private fun confirmDelete(message: String, run: () -> Unit) {
+        AlertDialog.Builder(this).setMessage(message)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Eliminar") { _, _ -> run() }.show()
+    }
+
+    private fun createBackup() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, "vigia-respaldo.json")
+        }
+        startActivityForResult(intent, 4101)
+    }
+
+    private fun confirmImport() {
+        AlertDialog.Builder(this)
+            .setTitle("Restaurar respaldo")
+            .setMessage("La importación reemplaza los registros, tareas y elementos actuales por los del archivo elegido. Exportá primero un respaldo si querés conservarlos.")
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Elegir archivo") { _, _ ->
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "application/json"
+                }
+                startActivityForResult(intent, 4102)
+            }.show()
+    }
+
+    @Deprecated("Handled for compatibility with the native Android document picker")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || data?.data == null) return
+        try {
+            when (requestCode) {
+                4101 -> {
+                    contentResolver.openOutputStream(data.data!!)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(store.exportJson()) }
+                    Toast.makeText(this, "Respaldo exportado.", Toast.LENGTH_LONG).show()
+                }
+                4102 -> {
+                    val raw = contentResolver.openInputStream(data.data!!)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?: throw IllegalStateException("No se pudo leer el archivo.")
+                    store.importJson(raw)
+                    render()
+                    Toast.makeText(this, "Respaldo restaurado.", Toast.LENGTH_LONG).show()
+                }
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, e.message ?: "No se pudo completar la operación.", Toast.LENGTH_LONG).show()
+        }
     }
 }
