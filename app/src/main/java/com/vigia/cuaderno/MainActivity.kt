@@ -1,6 +1,8 @@
 package com.vigia.cuaderno
 
 import android.app.Activity
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.app.AlertDialog
 import android.app.Dialog
 import android.app.ProgressDialog
@@ -43,6 +45,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedOrientation = if (page == 1) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         window.statusBarColor = bg
         window.navigationBarColor = bg
         store = Store(this)
@@ -54,7 +57,7 @@ class MainActivity : Activity() {
         render()
     }
 
-    private fun buildShell() {
+    override fun onSaveInstanceState(outState: Bundle) {\n        outState.putInt("page", page)\n        outState.putInt("noteIndex", currentNoteIndex)\n        super.onSaveInstanceState(outState)\n    }\n\n    override fun onConfigurationChanged(newConfig: Configuration) {\n        super.onConfigurationChanged(newConfig)\n        buildShell()\n        render()\n    }\n\n    private fun buildShell() {
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg); setPadding(dp(18), dp(18), dp(18), dp(10)) }
         val header = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, dp(18)) }
         header.addView(label("V I G Í A", 12, accent, true))
@@ -67,7 +70,7 @@ class MainActivity : Activity() {
                 text = s; textSize = 9f; isAllCaps = false; setTextColor(if (page == i) bg else muted)
                 background = shape(if (page == i) accent else panel, 10)
                 setPadding(dp(5), 0, dp(5), 0)
-                setOnClickListener { page = i; buildNavSelection() }
+                setOnClickListener { page = i; requestedOrientation = if (i == 1) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT; buildNavSelection() }
             }
             nav.addView(b, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(3) })
         }
@@ -231,23 +234,19 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         val previous = Button(this).apply {
-            text = "‹  ANTERIOR"
-            isAllCaps = false
-            textSize = 11f
-            isEnabled = currentNoteIndex < notes.lastIndex
-            setTextColor(if (isEnabled) Color.rgb(35, 47, 39) else muted)
-            background = shape(if (isEnabled) accent else panel, 10)
-            setOnClickListener { turnNotebookPage(1, openBook, notes.size) }
-        }
-        val counter = label("PÁGINA ${currentNoteIndex + 1} / ${notes.size}", 10, muted, true).apply { gravity = Gravity.CENTER }
-        val next = Button(this).apply {
-            text = "SIGUIENTE  ›"
-            isAllCaps = false
-            textSize = 11f
+            text = "‹  ANTERIOR"; isAllCaps = false; textSize = 11f
             isEnabled = currentNoteIndex > 0
             setTextColor(if (isEnabled) Color.rgb(35, 47, 39) else muted)
             background = shape(if (isEnabled) accent else panel, 10)
             setOnClickListener { turnNotebookPage(-1, openBook, notes.size) }
+        }
+        val counter = label("PÁGINA ${currentNoteIndex + 1} / ${notes.size}", 10, muted, true).apply { gravity = Gravity.CENTER }
+        val next = Button(this).apply {
+            text = "SIGUIENTE  ›"; isAllCaps = false; textSize = 11f
+            isEnabled = currentNoteIndex < notes.lastIndex
+            setTextColor(if (isEnabled) Color.rgb(35, 47, 39) else muted)
+            background = shape(if (isEnabled) accent else panel, 10)
+            setOnClickListener { turnNotebookPage(1, openBook, notes.size) }
         }
         controls.addView(previous, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(5) })
         controls.addView(counter, LinearLayout.LayoutParams(dp(92), dp(46)))
@@ -312,95 +311,100 @@ class MainActivity : Activity() {
     }
 
     private fun bearingPage() {
-        section("RUMBO", "CARTA TOPOGRÁFICA OFFLINE · Marcá dos puntos sobre el terreno.")
-        originValue = label("ORIGEN  Sin marcar", 12, accent)
-        destinationValue = label("DESTINO  Sin marcar", 12, accent)
-        resultValue = label("Marcá origen y destino para calcular.", 15, muted, true)
-
-        val mapCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = shape(panel, 14)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+        section("RUMBO", "PLANIFICADOR DE TRAYECTOS · Buscá dos localidades y calculá el recorrido por caminos.")
+        val originInput = EditText(this).apply {
+            hint = "Localidad de origen (ej. Chazón, Córdoba)"
+            setSingleLine(true); setTextColor(white); setHintTextColor(muted); textSize = 15f
+            setPadding(dp(14), dp(12), dp(14), dp(12)); background = shape(panel, 11)
         }
-        val activeFile = if (mapShowLabels) mapLabeledFile else mapPlainFile
-        val mapStatus = label(
-            if (activeFile != null) {
-                if (mapShowLabels) "CARTA LOCAL · CON NOMBRES" else "CARTA LOCAL · SIN NOMBRES"
-            } else "SIN CARTA CARGADA · IMPORTÁ UN ARCHIVO MBTILES",
-            11, accent, true
-        )
-        mapCard.addView(mapStatus)
-        val map = OfflineMbtilesView(this).apply {
-            minimumHeight = dp(330)
-            layoutParams = LinearLayout.LayoutParams(-1, dp(330)).apply {
-                topMargin = dp(8); bottomMargin = dp(8)
+        val destinationInput = EditText(this).apply {
+            hint = "Localidad de destino (ej. Villa María, Córdoba)"
+            setSingleLine(true); setTextColor(white); setHintTextColor(muted); textSize = 15f
+            setPadding(dp(14), dp(12), dp(14), dp(12)); background = shape(panel, 11)
+        }
+        content.addView(label("DESDE", 10, accent, true))
+        content.addView(originInput, LinearLayout.LayoutParams(-1, dp(54)).apply { bottomMargin = dp(10) })
+        content.addView(label("HASTA", 10, accent, true))
+        content.addView(destinationInput, LinearLayout.LayoutParams(-1, dp(54)).apply { bottomMargin = dp(12) })
+        val result = label("Escribí las dos localidades para calcular el trayecto.", 15, muted)
+        content.addView(result)
+        val mapFrame = FrameLayout(this).apply {
+            background = shape(Color.rgb(231, 228, 215), 12)
+            minimumHeight = dp(280)
+        }
+        val map = WebView(this).apply {
+            setBackgroundColor(Color.rgb(231, 228, 215))
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+        }
+        mapFrame.addView(map, FrameLayout.LayoutParams(-1, dp(300)))
+        content.addView(mapFrame, LinearLayout.LayoutParams(-1, dp(300)).apply { topMargin = dp(10); bottomMargin = dp(10) })
+        val saved = getSharedPreferences("vigia_routes", MODE_PRIVATE)
+        action("CALCULAR DISTANCIA Y MOSTRAR RECORRIDO") {
+            val from = originInput.text.toString().trim()
+            val to = destinationInput.text.toString().trim()
+            if (from.isBlank() || to.isBlank()) {
+                result.text = "Completá el origen y el destino."
+                return@action
             }
-            onMapTap = { coordinate ->
-                val value = String.format(Locale.US, "%.6f, %.6f", coordinate.latitude, coordinate.longitude)
-                if (mapPickTarget == 0) {
-                    origin = coordinate
-                    originValue.text = "ORIGEN  " + value
-                    this.origin = coordinate
-                } else {
-                    destination = coordinate
-                    destinationValue.text = "DESTINO  " + value
-                    this.destination = coordinate
+            result.text = "Buscando localidades y calculando la ruta…"
+            result.setTextColor(accent)
+            Thread {
+                try {
+                    val route = RoutePlanner.calculate(from, to)
+                    val html = RoutePlanner.mapHtml(route)
+                    runOnUiThread {
+                        result.text = String.format(Locale("es", "AR"),
+                            "RECORRIDO POR CAMINOS  %.1f km\\nTiempo estimado  %s\\nDistancia directa  %.1f km\\nRumbo inicial  %.1f°",
+                            route.distanceKm, RoutePlanner.durationLabel(route.durationSeconds),
+                            route.directKm, route.initialBearing)
+                        result.setTextColor(accent)
+                        map.loadDataWithBaseURL("https://vigia.local/", html, "text/html", "UTF-8", null)
+                        saved.edit().putString("last_from", from).putString("last_to", to)
+                            .putString("last_route", route.toJson()).apply()
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        result.text = "No se pudo calcular: ${e.message ?: "revisá los nombres o la conexión"}"
+                        result.setTextColor(Color.rgb(255, 170, 130))
+                    }
+                }
+            }.start()
+        }
+        action("GUARDAR RECORRIDO EN ESTE TELÉFONO") {
+            val json = saved.getString("last_route", null)
+            if (json.isNullOrBlank()) {
+                Toast.makeText(this, "Primero calculá un recorrido.", Toast.LENGTH_SHORT).show()
+            } else {
+                saved.edit().putString("saved_route", json)
+                    .putString("saved_from", saved.getString("last_from", ""))
+                    .putString("saved_to", saved.getString("last_to", "")).apply()
+                Toast.makeText(this, "Recorrido guardado para consultarlo después.", Toast.LENGTH_LONG).show()
+            }
+        }
+        val savedFrom = saved.getString("saved_from", null)
+        val savedTo = saved.getString("saved_to", null)
+        if (!savedFrom.isNullOrBlank() && !savedTo.isNullOrBlank()) {
+            action("CARGAR ÚLTIMO RECORRIDO GUARDADO") {
+                originInput.setText(savedFrom); destinationInput.setText(savedTo)
+                val json = saved.getString("saved_route", null)
+                if (!json.isNullOrBlank()) {
+                    runCatching {
+                        val route = RoutePlanner.fromJson(json)
+                        result.text = String.format(Locale("es", "AR"),
+                            "RECORRIDO POR CAMINOS  %.1f km\\nTiempo estimado  %s\\nDistancia directa  %.1f km\\nRumbo inicial  %.1f°",
+                            route.distanceKm, RoutePlanner.durationLabel(route.durationSeconds),
+                            route.directKm, route.initialBearing)
+                        map.loadDataWithBaseURL("https://vigia.local/", RoutePlanner.mapHtml(route), "text/html", "UTF-8", null)
+                    }.onFailure { Toast.makeText(this, "No se pudo abrir el recorrido guardado.", Toast.LENGTH_SHORT).show() }
                 }
             }
         }
-        mapView = map
-        if (activeFile != null) {
-            runCatching { map.loadMbtiles(activeFile) }
-                .onFailure { mapStatus.text = "No se pudo abrir la carta MBTiles." }
-        }
-        map.origin = origin
-        map.destination = destination
-        mapCard.addView(map)
-        content.addView(mapCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-
-        action("DESCARGAR CARTA DEL IGN PARA USAR SIN INTERNET") { openMapDownloadDialog() }
-        action("CARGAR CARTA TOPOGRÁFICA SIN NOMBRES") { pickOfflineMap(4103) }
-        action("CARGAR CARTA TOPOGRÁFICA CON NOMBRES") { pickOfflineMap(4104) }
-        action(if (mapShowLabels) "OCULTAR NOMBRES" else "MOSTRAR NOMBRES") {
-            if (mapPlainFile == null || mapLabeledFile == null) {
-                Toast.makeText(this, "Para alternar nombres necesitás importar las dos versiones de la misma carta.", Toast.LENGTH_LONG).show()
-            } else {
-                mapShowLabels = !mapShowLabels
-                getSharedPreferences("vigia_maps", MODE_PRIVATE).edit()
-                    .putBoolean("show_labels", mapShowLabels).apply()
-                render()
-            }
-        }
-        card("MARCAR POSICIONES EN LA CARTA") {
-            addView(label("Tocá un punto del mapa para marcarlo. Primero elegí qué punto querés colocar.", 13, muted))
-            addView(originValue)
-            addView(destinationValue)
-            addView(resultValue)
-        }
-        action("MARCAR PRÓXIMO TOQUE COMO ORIGEN") {
-            mapPickTarget = 0
-            Toast.makeText(this, "Tocá el mapa para marcar el origen.", Toast.LENGTH_SHORT).show()
-        }
-        action("MARCAR PRÓXIMO TOQUE COMO DESTINO") {
-            mapPickTarget = 1
-            Toast.makeText(this, "Tocá el mapa para marcar el destino.", Toast.LENGTH_SHORT).show()
-        }
-        action("CALCULAR DISTANCIA Y RUMBO") {
-            val start = origin
-            val end = destination
-            if (start == null || end == null) {
-                resultValue.text = "Marcá primero el origen y el destino sobre la carta."
-                resultValue.setTextColor(Color.rgb(255, 170, 130))
-            } else {
-                val km = NativeCore.distanceKm(start.latitude, start.longitude, end.latitude, end.longitude)
-                val bearing = NativeCore.bearingDegrees(start.latitude, start.longitude, end.latitude, end.longitude)
-                resultValue.text = String.format(Locale.US, "DISTANCIA  %.3f km\\nAZIMUT INICIAL  %.1f°", km, bearing)
-                resultValue.setTextColor(accent)
-            }
-        }
-        card("CARTA Y PRIVACIDAD") {
-            addView(label("La descarga se inicia solo cuando vos la pedís. VIGÍA obtiene las teselas topográficas del servicio oficial del IGN y las guarda como MBTiles en el teléfono. Una vez descargada, la carta y el cálculo funcionan sin conexión.", 13, muted))
-            addView(label("Para alternar nombres necesitás dos cartas de la misma zona: una etiquetada y otra sin etiquetas. La cuadrícula dibujada es geográfica (latitud/longitud); no es una cuadrícula MGRS/UTM.", 12, muted))
+        card("CÓMO FUNCIONA") {
+            addView(label("La ruta se calcula por la red vial de OpenStreetMap. Se necesita conexión para buscar localidades y calcular un recorrido nuevo. Los recorridos guardados quedan en el teléfono; el mapa base necesita conexión para cargar sus calles.", 13, muted))
+            addView(label("La distancia por caminos puede ser mayor que la distancia directa. El tiempo es una estimación y no reemplaza las indicaciones de navegación en vivo.", 12, muted))
         }
     }
 
