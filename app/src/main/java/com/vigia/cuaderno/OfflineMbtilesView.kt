@@ -27,6 +27,7 @@ class OfflineMbtilesView(context: Context) : View(context) {
     private var zoom = 3.0
     private var centerX = 0.5
     private var centerY = 0.5
+    private var fitRequested = false
     private var downX = 0f
     private var downY = 0f
     private var moved = false
@@ -62,6 +63,7 @@ class OfflineMbtilesView(context: Context) : View(context) {
         minZoom = meta["minzoom"]?.toIntOrNull() ?: 0
         maxZoom = meta["maxzoom"]?.toIntOrNull() ?: 18
         zoom = minZoom.toDouble().coerceAtLeast(1.0)
+        fitRequested = true
         val midLon = (bounds[0] + bounds[2]) / 2.0
         val midLat = (bounds[1] + bounds[3]) / 2.0
         centerX = lonToX(midLon)
@@ -80,6 +82,21 @@ class OfflineMbtilesView(context: Context) : View(context) {
         val n = Math.PI - 2.0 * Math.PI * worldY / scale
         val lat = Math.toDegrees(atan(sinh(n))).coerceIn(-85.0511, 85.0511)
         return Coordinate(lat, lon.coerceIn(-180.0, 180.0))
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (!fitRequested || w <= 0 || h <= 0) return
+        val west = lonToX(bounds[0]); val east = lonToX(bounds[2])
+        val north = latToY(bounds[3]); val south = latToY(bounds[1])
+        val dx = (east - west).coerceAtLeast(1e-9)
+        val dy = (south - north).coerceAtLeast(1e-9)
+        val zx = ln(w / (256.0 * dx)) / ln(2.0)
+        val zy = ln(h / (256.0 * dy)) / ln(2.0)
+        zoom = min(zx, zy).coerceIn(minZoom.toDouble(), maxZoom.toDouble())
+        centerX = (west + east) / 2.0
+        centerY = (north + south) / 2.0
+        fitRequested = false
     }
 
     override fun onDraw(canvas: Canvas) {
