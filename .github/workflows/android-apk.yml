@@ -50,13 +50,11 @@ jobs:
           sed -i 's/<string name="app_name">.*<\/string>/<string name="app_name">IA Autónoma<\/string>/' android/app/src/main/res/values/strings.xml
           python3 - <<'PY'
           from pathlib import Path
-          p = Path("android/app/build.gradle.kts")
-          s = p.read_text()
           import re
           p = Path("android/app/build.gradle.kts")
           s = p.read_text()
-          pattern = r"(?m)^(\\s*)release\\s*\\{"
-          s, count = re.subn(pattern, r'\\1release {\\n            signingConfig = signingConfigs.getByName("debug")', s, count=1)
+          pattern = r"(?m)^(\s*)release\s*\{"
+          s, count = re.subn(pattern, r'\1release {\n            signingConfig = signingConfigs.getByName("debug")', s, count=1)
           if count != 1:
               raise SystemExit("No se encontró el bloque release para firmar")
           p.write_text(s)
