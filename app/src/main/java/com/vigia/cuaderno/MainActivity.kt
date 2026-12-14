@@ -73,28 +73,59 @@ class MainActivity : Activity() {
     }
 
     private fun buildShell() {
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg); setPadding(dp(18), dp(18), dp(18), dp(10)) }
-        val header = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, dp(18)) }
-        header.addView(label("V I G Í A", 12, accent, true))
-        header.addView(label("CUADERNO DE CAMPO", 25, white, true))
-        header.addView(label("Todo lo importante queda en tu dispositivo.", 13, muted))
-        root.addView(header)
-        val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(12)) }
-        listOf("INICIO", "BITÁCORA", "TAREAS", "EQUIPO", "RUMBO").forEachIndexed { i, s ->
-            val b = Button(this).apply {
-                text = s; textSize = 9f; isAllCaps = false; setTextColor(if (page == i) bg else muted)
-                background = shape(if (page == i) accent else panel, 10)
-                setPadding(dp(5), 0, dp(5), 0)
-                setOnClickListener { page = i; requestedOrientation = if (i == 1) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT; buildNavSelection() }
-            }
-            nav.addView(b, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(3) })
+        val notebookMode = page == 1
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bg)
+            setPadding(if (notebookMode) dp(5) else dp(18), if (notebookMode) dp(5) else dp(18),
+                if (notebookMode) dp(5) else dp(18), if (notebookMode) dp(5) else dp(10))
         }
-        root.addView(nav)
-        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        if (!notebookMode) {
+            val header = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, dp(18)) }
+            header.addView(label("V I G Í A", 12, accent, true))
+            header.addView(label("CUADERNO DE CAMPO", 25, white, true))
+            header.addView(label("Todo lo importante queda en tu dispositivo.", 13, muted))
+            root.addView(header)
+            val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(12)) }
+            listOf("INICIO", "BITÁCORA", "TAREAS", "EQUIPO", "RUMBO").forEachIndexed { i, s ->
+                val b = Button(this).apply {
+                    text = s; textSize = 9f; isAllCaps = false; setTextColor(if (page == i) bg else muted)
+                    background = shape(if (page == i) accent else panel, 10)
+                    setPadding(dp(5), 0, dp(5), 0)
+                    setOnClickListener { page = i; requestedOrientation = if (i == 1) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT; buildNavSelection() }
+                }
+                nav.addView(b, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(3) })
+            }
+            root.addView(nav)
+        }
+        content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = if (notebookMode) Gravity.CENTER else Gravity.TOP
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = !notebookMode
+            addView(content)
+        }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(label("VIGÍA  ·  MODO LOCAL  ·  SIN CUENTAS NI SERVIDORES", 10, muted).apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, dp(4)) })
+        if (!notebookMode) {
+            root.addView(label("VIGÍA  ·  MODO LOCAL  ·  SIN CUENTAS NI SERVIDORES", 10, muted).apply {
+                gravity = Gravity.CENTER; setPadding(0, dp(12), 0, dp(4))
+            })
+        }
         setContentView(root)
+    }
+
+    @Deprecated("Handled for compatibility with Android back navigation")
+    override fun onBackPressed() {
+        if (page == 1) {
+            page = 0
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            buildShell()
+            render()
+        } else {
+            super.onBackPressed()
+        }
     }
 
     private fun buildNavSelection() {
@@ -137,7 +168,7 @@ class MainActivity : Activity() {
 
     private fun notesPage() {
         val notes = store.notes()
-        section("BITÁCORA", "CUADERNO DE CAMPO · APOYADO SOBRE LA MESA")
+        val sheetHeight = ((resources.displayMetrics.heightPixels / resources.displayMetrics.density).toInt() - 110).coerceIn(180, 250)
         if (notes.isEmpty()) {
             val desk = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -156,8 +187,13 @@ class MainActivity : Activity() {
             desk.addView(label("Una hoja en blanco espera tu primera anotación.", 14, Color.rgb(239, 222, 190)).apply {
                 gravity = Gravity.CENTER; setPadding(0, dp(28), 0, dp(18))
             })
-            content.addView(desk, LinearLayout.LayoutParams(-1, dp(310)))
-            action("＋  ESCRIBIR LA PRIMERA ANOTACIÓN") { noteDialog() }
+            content.addView(desk, LinearLayout.LayoutParams(-1, dp(sheetHeight + 30)))
+            val add = Button(this).apply {
+                text = "＋  AGREGAR ANOTACIÓN"; isAllCaps = false; textSize = 12f
+                setTextColor(bg); background = shape(accent, 10)
+                setOnClickListener { noteDialog() }
+            }
+            content.addView(add, LinearLayout.LayoutParams(-2, dp(42)).apply { topMargin = dp(8) })
             return
         }
 
@@ -195,7 +231,7 @@ class MainActivity : Activity() {
                 topMargin = dp(3); bottomMargin = dp(3)
             })
         }
-        leather.addView(binding, LinearLayout.LayoutParams(dp(25), dp(330)))
+        leather.addView(binding, LinearLayout.LayoutParams(dp(25), dp(sheetHeight)))
         val paper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(18), dp(16), dp(14))
@@ -250,38 +286,15 @@ class MainActivity : Activity() {
                 else -> true
             }
         }
-        leather.addView(paper, LinearLayout.LayoutParams(0, dp(330), 1f))
+        leather.addView(paper, LinearLayout.LayoutParams(0, dp(sheetHeight), 1f))
         desk.addView(leather, FrameLayout.LayoutParams(-1, -1))
-        content.addView(desk, LinearLayout.LayoutParams(-1, dp(365)).apply { bottomMargin = dp(12) })
-
-        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        val previous = Button(this).apply {
-            text = "‹  ANTERIOR"; isAllCaps = false; textSize = 11f
-            isEnabled = currentNoteIndex > 0
-            setTextColor(if (isEnabled) Color.rgb(35, 47, 39) else muted)
-            background = shape(if (isEnabled) accent else panel, 10)
-            setOnClickListener { turnNotebookPage(-1, paper, notes.size) }
+        content.addView(desk, LinearLayout.LayoutParams(-1, dp(sheetHeight + 30)).apply { bottomMargin = dp(5) })
+        val add = Button(this).apply {
+            text = "＋  AGREGAR ANOTACIÓN"; isAllCaps = false; textSize = 12f
+            setTextColor(bg); background = shape(accent, 10)
+            setOnClickListener { noteDialog() }
         }
-        val counter = label((currentNoteIndex + 1).toString() + " / " + notes.size, 10, muted, true).apply { gravity = Gravity.CENTER }
-        val next = Button(this).apply {
-            text = "SIGUIENTE  ›"; isAllCaps = false; textSize = 11f
-            isEnabled = currentNoteIndex < notes.lastIndex
-            setTextColor(if (isEnabled) Color.rgb(35, 47, 39) else muted)
-            background = shape(if (isEnabled) accent else panel, 10)
-            setOnClickListener { turnNotebookPage(1, paper, notes.size) }
-        }
-        controls.addView(previous, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(5) })
-        controls.addView(counter, LinearLayout.LayoutParams(dp(72), dp(46)))
-        controls.addView(next, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(5) })
-        content.addView(controls, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
-        action("＋  NUEVA ANOTACIÓN") { noteDialog() }
-        action("ELIMINAR ESTA ANOTACIÓN") {
-            confirmDelete("¿Eliminar esta anotación?") {
-                store.deleteNote(note.id)
-                currentNoteIndex = (currentNoteIndex - 1).coerceAtLeast(0)
-                render()
-            }
-        }
+        content.addView(add, LinearLayout.LayoutParams(-2, dp(42)))
     }
 
     private fun turnNotebookPage(direction: Int, sheet: View, total: Int) {
