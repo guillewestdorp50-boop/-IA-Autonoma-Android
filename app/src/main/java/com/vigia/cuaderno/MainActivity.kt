@@ -13,6 +13,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.*
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -23,6 +24,16 @@ class MainActivity : Activity() {
     private lateinit var content: LinearLayout
     private var page = 0
     private var currentNoteIndex = 0
+    private var mapView: OfflineMbtilesView? = null
+    private var mapPickTarget = 0
+    private var mapPlainFile: File? = null
+    private var mapLabeledFile: File? = null
+    private var mapShowLabels = true
+    private var origin: OfflineMbtilesView.Coordinate? = null
+    private var destination: OfflineMbtilesView.Coordinate? = null
+    private lateinit var originValue: TextView
+    private lateinit var destinationValue: TextView
+    private lateinit var resultValue: TextView
     private val bg = Color.rgb(13, 20, 23)
     private val panel = Color.rgb(24, 35, 38)
     private val accent = Color.rgb(190, 221, 156)
@@ -34,6 +45,10 @@ class MainActivity : Activity() {
         window.statusBarColor = bg
         window.navigationBarColor = bg
         store = Store(this)
+        val prefs = getSharedPreferences("vigia_maps", MODE_PRIVATE)
+        mapPlainFile = prefs.getString("plain_path", null)?.let { File(it).takeIf { file -> file.exists() } }
+        mapLabeledFile = prefs.getString("labeled_path", null)?.let { File(it).takeIf { file -> file.exists() } }
+        mapShowLabels = prefs.getBoolean("show_labels", true)
         buildShell()
         render()
     }
@@ -296,24 +311,99 @@ class MainActivity : Activity() {
     }
 
     private fun bearingPage() {
-        section("RUMBO", "Calculadora geográfica offline. El núcleo de cálculo está escrito en C++ nativo.")
-        val fields = listOf("Latitud de origen", "Longitud de origen", "Latitud de destino", "Longitud de destino").map { name ->
-            val e = EditText(this).apply { hint = name; setHintTextColor(muted); setTextColor(white); textSize = 15f; inputType = 12290; background = shape(panel, 10); setPadding(dp(12), dp(10), dp(12), dp(10)) }
-            content.addView(e, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) }); e
+        section("RUMBO", "CARTA TOPOGRÁFICA OFFLINE · Marcá dos puntos sobre el terreno.")
+        originValue = label("ORIGEN  Sin marcar", 12, accent)
+        destinationValue = label("DESTINO  Sin marcar", 12, accent)
+        resultValue = label("Marcá origen y destino para calcular.", 15, muted, true)
+
+        val mapCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = shape(panel, 14)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
         }
-        val result = label("Ingresá dos coordenadas para calcular distancia y orientación.", 15, muted)
-        content.addView(result)
-        action("CALCULAR DISTANCIA Y RUMBO") {
-            try {
-                val v = fields.map { it.text.toString().trim().replace(',', '.').toDouble() }
-                require(v[0] in -90.0..90.0 && v[2] in -90.0..90.0 && v[1] in -180.0..180.0 && v[3] in -180.0..180.0)
-                val km = NativeCore.distanceKm(v[0], v[1], v[2], v[3])
-                val bearing = NativeCore.bearingDegrees(v[0], v[1], v[2], v[3])
-                result.text = String.format(Locale.getDefault(), "DISTANCIA  %.3f km\nRUMBO  %.1f°", km, bearing)
-                result.setTextColor(accent)
-            } catch (_: Exception) { result.text = "Coordenadas inválidas. Latitud: −90 a 90. Longitud: −180 a 180."; result.setTextColor(Color.rgb(255, 170, 130)) }
+        val activeFile = if (mapShowLabels) mapLabeledFile else mapPlainFile
+        val mapStatus = label(
+            if (activeFile != null) {
+                if (mapShowLabels) "CARTA LOCAL · CON NOMBRES" else "CARTA LOCAL · SIN NOMBRES"
+            } else "SIN CARTA CARGADA · IMPORTÁ UN ARCHIVO MBTILES",
+            11, accent, true
+        )
+        mapCard.addView(mapStatus)
+        val map = OfflineMbtilesView(this).apply {
+            minimumHeight = dp(330)
+            layoutParams = LinearLayout.LayoutParams(-1, dp(330)).apply {
+                topMargin = dp(8); bottomMargin = dp(8)
+            }
+            onMapTap = { coordinate ->
+                val value = String.format(Locale.US, "%.6f, %.6f", coordinate.latitude, coordinate.longitude)
+                if (mapPickTarget == 0) {
+                    origin = coordinate
+                    originValue.text = "ORIGEN  " + value
+                    this.origin = coordinate
+                } else {
+                    destination = coordinate
+                    destinationValue.text = "DESTINO  " + value
+                    this.destination = coordinate
+                }
+            }
         }
-        card("REFERENCIA") { addView(label("0° Norte · 90° Este · 180° Sur · 270° Oeste. La distancia usa el modelo Haversine sobre la esfera terrestre.", 13, muted)) }
+        mapView = map
+        if (activeFile != null) {
+            runCatching { map.loadMbtiles(activeFile) }
+                .onFailure { mapStatus.text = "No se pudo abrir la carta MBTiles." }
+        }
+        map.origin = origin
+        map.destination = destination
+        mapCard.addView(map)
+        content.addView(mapCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+
+        action("CARGAR CARTA TOPOGRÁFICA SIN NOMBRES") { pickOfflineMap(4103) }
+        action("CARGAR CARTA TOPOGRÁFICA CON NOMBRES") { pickOfflineMap(4104) }
+        action(if (mapShowLabels) "OCULTAR NOMBRES" else "MOSTRAR NOMBRES") {
+            mapShowLabels = !mapShowLabels
+            getSharedPreferences("vigia_maps", MODE_PRIVATE).edit()
+                .putBoolean("show_labels", mapShowLabels).apply()
+            render()
+        }
+        card("MARCAR POSICIONES EN LA CARTA") {
+            addView(label("Tocá un punto del mapa para marcarlo. Primero elegí qué punto querés colocar.", 13, muted))
+            action("MARCAR PRÓXIMO TOQUE COMO ORIGEN") {
+                mapPickTarget = 0
+                Toast.makeText(this@MainActivity, "Tocá el mapa para marcar el origen.", Toast.LENGTH_SHORT).show()
+            }
+            action("MARCAR PRÓXIMO TOQUE COMO DESTINO") {
+                mapPickTarget = 1
+                Toast.makeText(this@MainActivity, "Tocá el mapa para marcar el destino.", Toast.LENGTH_SHORT).show()
+            }
+            addView(originValue)
+            addView(destinationValue)
+            action("CALCULAR DISTANCIA Y RUMBO") {
+                val start = origin
+                val end = destination
+                if (start == null || end == null) {
+                    resultValue.text = "Marcá primero el origen y el destino sobre la carta."
+                    resultValue.setTextColor(Color.rgb(255, 170, 130))
+                } else {
+                    val km = NativeCore.distanceKm(start.latitude, start.longitude, end.latitude, end.longitude)
+                    val bearing = NativeCore.bearingDegrees(start.latitude, start.longitude, end.latitude, end.longitude)
+                    resultValue.text = String.format(Locale.US, "DISTANCIA  %.3f km\nAZIMUT INICIAL  %.1f°", km, bearing)
+                    resultValue.setTextColor(accent)
+                }
+            }
+            addView(resultValue)
+        }
+        card("USO SIN INTERNET") {
+            addView(label("VIGÍA no descarga mapas ni consulta servidores. Importá archivos MBTiles guardados previamente en el teléfono. Después, la carta y el cálculo funcionan localmente.", 13, muted))
+            addView(label("Para alternar nombres necesitás dos cartas de la misma zona: una etiquetada y otra sin etiquetas. La cuadrícula dibujada es geográfica (latitud/longitud); no es una cuadrícula MGRS/UTM.", 12, muted))
+        }
+    }
+
+    private fun pickOfflineMap(requestCode: Int) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        startActivityForResult(intent, requestCode)
     }
 
     private fun section(title: String, subtitle: String) {
@@ -549,6 +639,29 @@ class MainActivity : Activity() {
                     store.importJson(raw)
                     render()
                     Toast.makeText(this, "Respaldo restaurado.", Toast.LENGTH_LONG).show()
+                }
+                4103, 4104 -> {
+                    val input = contentResolver.openInputStream(data.data!!)
+                        ?: throw IllegalStateException("No se pudo abrir la carta.")
+                    val folder = File(filesDir, "offline-maps").apply { mkdirs() }
+                    val plain = requestCode == 4103
+                    val target = File(folder, if (plain) "carta_sin_nombres.mbtiles" else "carta_con_nombres.mbtiles")
+                    input.use { source -> target.outputStream().use { sink -> source.copyTo(sink) } }
+                    val prefs = getSharedPreferences("vigia_maps", MODE_PRIVATE).edit()
+                    if (plain) {
+                        mapPlainFile = target
+                        prefs.putString("plain_path", target.absolutePath)
+                        mapShowLabels = false
+                    } else {
+                        mapLabeledFile = target
+                        prefs.putString("labeled_path", target.absolutePath)
+                        mapShowLabels = true
+                    }
+                    prefs.putBoolean("show_labels", mapShowLabels).apply()
+                    origin = null
+                    destination = null
+                    Toast.makeText(this, "Carta importada y guardada en el teléfono.", Toast.LENGTH_LONG).show()
+                    render()
                 }
             }
         } catch (e: Exception) {
