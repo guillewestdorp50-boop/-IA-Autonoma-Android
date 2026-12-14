@@ -69,7 +69,9 @@ class MainActivity : Activity() {
         super.onConfigurationChanged(newConfig)
         buildShell()
         render()
-    }\n\n    private fun buildShell() {
+    }
+
+    private fun buildShell() {
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg); setPadding(dp(18), dp(18), dp(18), dp(10)) }
         val header = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, dp(18)) }
         header.addView(label("V I G Í A", 12, accent, true))
