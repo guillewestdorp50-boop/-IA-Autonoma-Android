@@ -6,7 +6,7 @@ android {
     namespace = "com.vigia.cuaderno"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.vigia.cuaderno"
+        applicationId = "com.vigia.cuaderno.rumbo"
         minSdk = 23
         targetSdk = 35
         versionCode = 6
