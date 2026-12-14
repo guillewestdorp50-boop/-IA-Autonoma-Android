@@ -45,6 +45,19 @@ jobs:
           sed -i 's/applicationId = "com.example.llama.aichat"/applicationId = "com.west.iaautonoma"/' android/app/build.gradle.kts
           sed -i 's/minSdk = 33/minSdk = 33/' android/app/build.gradle.kts
           sed -i 's/<string name="app_name">.*<\/string>/<string name="app_name">IA Autónoma<\/string>/' android/app/src/main/res/values/strings.xml
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle.kts")
+          s = p.read_text()
+          old = """        release {
+            isMinifyEnabled = true"""
+          new = """        release {
+            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = true"""
+          if old not in s:
+              raise SystemExit("No se encontró el bloque release esperado")
+          p.write_text(s.replace(old, new, 1))
+          PY
           printf '\n# IA Autonoma build metadata\n' >> android/gradle.properties
           echo "org.gradle.caching=true" >> android/gradle.properties
 
@@ -57,7 +70,7 @@ jobs:
       - name: Publish APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: IA-Autonoma-Android-release-unsigned
+          name: IA-Autonoma-Android-release-installable
           path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 30
