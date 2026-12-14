@@ -221,7 +221,7 @@ class MainActivity : Activity() {
             isEnabled = currentNoteIndex < notes.lastIndex
             setTextColor(if (isEnabled) Color.rgb(35, 47, 39) else muted)
             background = shape(if (isEnabled) accent else panel, 10)
-            setOnClickListener { turnNotebookPage(-1, openBook, notes.size) }
+            setOnClickListener { turnNotebookPage(1, openBook, notes.size) }
         }
         val counter = label("PÁGINA ${currentNoteIndex + 1} / ${notes.size}", 10, muted, true).apply { gravity = Gravity.CENTER }
         val next = Button(this).apply {
@@ -231,7 +231,7 @@ class MainActivity : Activity() {
             isEnabled = currentNoteIndex > 0
             setTextColor(if (isEnabled) Color.rgb(35, 47, 39) else muted)
             background = shape(if (isEnabled) accent else panel, 10)
-            setOnClickListener { turnNotebookPage(1, openBook, notes.size) }
+            setOnClickListener { turnNotebookPage(-1, openBook, notes.size) }
         }
         controls.addView(previous, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(5) })
         controls.addView(counter, LinearLayout.LayoutParams(dp(92), dp(46)))
