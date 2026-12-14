@@ -3,6 +3,7 @@ package com.vigia.cuaderno
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
+import android.app.ProgressDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -357,6 +358,7 @@ class MainActivity : Activity() {
         mapCard.addView(map)
         content.addView(mapCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
 
+        action("DESCARGAR CARTA DEL IGN PARA USAR SIN INTERNET") { openMapDownloadDialog() }
         action("CARGAR CARTA TOPOGRÁFICA SIN NOMBRES") { pickOfflineMap(4103) }
         action("CARGAR CARTA TOPOGRÁFICA CON NOMBRES") { pickOfflineMap(4104) }
         action(if (mapShowLabels) "OCULTAR NOMBRES" else "MOSTRAR NOMBRES") {
@@ -396,10 +398,112 @@ class MainActivity : Activity() {
                 resultValue.setTextColor(accent)
             }
         }
-        card("USO SIN INTERNET") {
-            addView(label("VIGÍA no descarga mapas ni consulta servidores. Importá archivos MBTiles guardados previamente en el teléfono. Después, la carta y el cálculo funcionan localmente.", 13, muted))
+        card("CARTA Y PRIVACIDAD") {
+            addView(label("La descarga se inicia solo cuando vos la pedís. VIGÍA obtiene las teselas topográficas del servicio oficial del IGN y las guarda como MBTiles en el teléfono. Una vez descargada, la carta y el cálculo funcionan sin conexión.", 13, muted))
             addView(label("Para alternar nombres necesitás dos cartas de la misma zona: una etiquetada y otra sin etiquetas. La cuadrícula dibujada es geográfica (latitud/longitud); no es una cuadrícula MGRS/UTM.", 12, muted))
         }
+    }
+
+    private fun openMapDownloadDialog() {
+        val fields = listOf(
+            Triple("Latitud del centro", "-33.0800", "lat"),
+            Triple("Longitud del centro", "-63.2700", "lon"),
+            Triple("Radio en kilómetros", "200", "radius"),
+            Triple("Nivel máximo de detalle (8 a 13)", "12", "zoom")
+        )
+        val inputs = fields.map { item ->
+            EditText(this).apply {
+                hint = item.first
+                setSingleLine(true)
+                setText(item.second)
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER or
+                    android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL or
+                    android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+                setTextColor(white)
+                setHintTextColor(muted)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = shape(panel, 9)
+            }
+        }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        form.addView(label("FUENTE: IGN · ARGENTINA", 11, accent, true))
+        form.addView(label("Elegí el centro y la cobertura. La primera descarga está preparada para Chazón y 200 km; podés cambiarla por cualquier otra región.", 13, muted))
+        inputs.forEachIndexed { index, input ->
+            form.addView(label(fields[index].first.uppercase(Locale("es", "AR")), 10, muted, true))
+            form.addView(input, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
+        }
+        AlertDialog.Builder(this)
+            .setTitle("DESCARGAR CARTA TOPOGRÁFICA")
+            .setView(form)
+            .setNegativeButton("CANCELAR", null)
+            .setPositiveButton("DESCARGAR", null)
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val lat = inputs[0].text.toString().trim().replace(',', '.').toDoubleOrNull()
+                        val lon = inputs[1].text.toString().trim().replace(',', '.').toDoubleOrNull()
+                        val radius = inputs[2].text.toString().trim().replace(',', '.').toDoubleOrNull()
+                        val zoom = inputs[3].text.toString().trim().toIntOrNull()
+                        if (lat == null || lon == null || radius == null || zoom == null ||
+                            lat !in -80.0..80.0 || lon !in -180.0..180.0 || radius !in 5.0..500.0 || zoom !in 8..13) {
+                            Toast.makeText(this, "Revisá las coordenadas, el radio (5–500 km) y el detalle (8–13).", Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
+                        dialog.dismiss()
+                        startIgnMapDownload(lat, lon, radius, zoom)
+                    }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun startIgnMapDownload(lat: Double, lon: Double, radius: Double, zoom: Int) {
+        val progress = ProgressDialog(this).apply {
+            setTitle("DESCARGANDO CARTA DEL IGN")
+            setMessage("Preparando la región…")
+            setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
+            isIndeterminate = false
+            max = 100
+            setCancelable(false)
+            show()
+        }
+        Thread {
+            try {
+                val file = OfflineMapDownloader.download(this, lat, lon, radius, zoom) { done, total ->
+                    runOnUiThread {
+                        if (!isFinishing) {
+                            progress.progress = (done * 100 / total).coerceIn(0, 100)
+                            progress.setMessage("Descargando teselas topográficas: $done / $total")
+                        }
+                    }
+                }
+                runOnUiThread {
+                    progress.dismiss()
+                    mapLabeledFile = file
+                    mapShowLabels = true
+                    getSharedPreferences("vigia_maps", MODE_PRIVATE).edit()
+                        .putString("labeled_path", file.absolutePath)
+                        .putBoolean("show_labels", true)
+                        .apply()
+                    origin = null
+                    destination = null
+                    Toast.makeText(this, "Carta IGN descargada y guardada en el teléfono. Ya podés usarla sin internet.", Toast.LENGTH_LONG).show()
+                    render()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    progress.dismiss()
+                    AlertDialog.Builder(this)
+                        .setTitle("NO SE PUDO DESCARGAR")
+                        .setMessage(e.message ?: "Error de conexión con el servicio cartográfico.")
+                        .setPositiveButton("ACEPTAR", null)
+                        .show()
+                }
+            }
+        }.start()
     }
 
     private fun pickOfflineMap(requestCode: Int) {
