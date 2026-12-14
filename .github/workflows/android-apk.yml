@@ -1,0 +1,63 @@
+name: Build IA Autonoma Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/android-apk.yml'
+      - 'README.md'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout IA Autonoma project
+        uses: actions/checkout@v4
+
+      - name: Checkout official llama.cpp Android app
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          ref: master
+          path: upstream
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK and CMake
+        run: |
+          sdkmanager "ndk;29.0.13113456" "cmake;3.31.6" "platforms;android-36" "build-tools;36.0.0"
+          yes | sdkmanager --licenses
+
+      - name: Prepare native Android app
+        run: |
+          cp -a upstream/examples/llama.android ./android
+          sed -i 's/applicationId = "com.example.llama.aichat"/applicationId = "com.west.iaautonoma"/' android/app/build.gradle.kts
+          sed -i 's/minSdk = 33/minSdk = 33/' android/app/build.gradle.kts
+          sed -i 's/<string name="app_name">.*<\/string>/<string name="app_name">IA Autónoma<\/string>/' android/app/src/main/res/values/strings.xml
+          printf '\n# IA Autonoma build metadata\n' >> android/gradle.properties
+          echo "org.gradle.caching=true" >> android/gradle.properties
+
+      - name: Build optimized release APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace assembleRelease
+
+      - name: Publish APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IA-Autonoma-Android-release-unsigned
+          path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
