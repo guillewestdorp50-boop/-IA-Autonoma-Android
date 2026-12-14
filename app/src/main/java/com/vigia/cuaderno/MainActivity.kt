@@ -400,6 +400,18 @@ class MainActivity : Activity() {
             settings.domStorageEnabled = true
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
+            isClickable = true
+            isFocusable = true
+            // Evita que el ScrollView exterior capture el arrastre y el pellizco del mapa.
+            setOnTouchListener { view, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_MOVE ->
+                        view.parent?.requestDisallowInterceptTouchEvent(true)
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                        view.parent?.requestDisallowInterceptTouchEvent(false)
+                }
+                false // WebView/Leaflet conserva el control de todos los gestos.
+            }
         }
         mapFrame.addView(map, FrameLayout.LayoutParams(-1, dp(300)))
         content.addView(mapFrame, LinearLayout.LayoutParams(-1, dp(300)).apply { topMargin = dp(10); bottomMargin = dp(10) })
