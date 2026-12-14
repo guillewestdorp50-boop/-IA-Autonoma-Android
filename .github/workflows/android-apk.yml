@@ -60,7 +60,7 @@ jobs:
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-metadata.txt
-          grep -q "package: name='com.vigia.cuaderno'" apk-metadata.txt
+          grep -q "package: name='com.vigia.cuaderno.rumbo'" apk-metadata.txt
           grep -q "versionName='1.0.5'" apk-metadata.txt
           grep -q "^application-label:'VIGÍA'" apk-metadata.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
