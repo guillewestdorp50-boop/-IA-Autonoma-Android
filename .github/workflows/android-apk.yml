@@ -24,15 +24,11 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
-      - name: Fetch VIGÍA source archive
-        run: |
-          mkdir -p source
-          curl --fail --location --retry 5 --retry-all-errors --retry-delay 3 \
-            "https://api.github.com/repos/guillewestdorp50-boop/-IA-Autonoma-Android/tarball/refs/heads/main" \
-            -o source.tar.gz
-          tar -xzf source.tar.gz --strip-components=1 -C .
-          test -f app/build.gradle.kts
-          test -f app/src/main/cpp/native-lib.cpp
+      - name: Check out exact VIGÍA revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 1
 
       - name: Set up Java
         uses: actions/setup-java@v4
