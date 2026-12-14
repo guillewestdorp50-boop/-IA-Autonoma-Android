@@ -49,11 +49,19 @@ object RoutePlanner {
     }
 
     private fun geocode(query: String): Pair<String, RoutePoint> {
-        val q = URLEncoder.encode(query, "UTF-8")
-        val json = JSONArray(request("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=$q"))
-        if (json.length() == 0) throw IllegalArgumentException("No encontré la localidad «$query». Probá agregar provincia o país.")
+        val clean = query.trim()
+        if (clean.isEmpty()) throw IllegalArgumentException("Escribí una localidad para buscarla.")
+        fun search(value: String): JSONArray {
+            val q = URLEncoder.encode(value, "UTF-8")
+            return JSONArray(request("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=$q"))
+        }
+        // Primero respetamos exactamente lo que escribió la persona. Solo sugerimos Argentina
+        // como segundo intento cuando la búsqueda simple no devuelve resultados.
+        var json = search(clean)
+        if (json.length() == 0 && !clean.contains(",")) json = search("$clean, Argentina")
+        if (json.length() == 0) throw IllegalArgumentException("No encontré la localidad «$clean». Probá agregar provincia o país.")
         val item = json.getJSONObject(0)
-        return item.optString("display_name", query) to RoutePoint(item.getDouble("lat"), item.getDouble("lon"))
+        return item.optString("display_name", clean) to RoutePoint(item.getDouble("lat"), item.getDouble("lon"))
     }
 
     fun calculate(from: String, to: String): PlannedRoute {
