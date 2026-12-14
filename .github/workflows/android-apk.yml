@@ -52,14 +52,14 @@ jobs:
           from pathlib import Path
           p = Path("android/app/build.gradle.kts")
           s = p.read_text()
-          old = """        release {
-            isMinifyEnabled = true"""
-          new = """        release {
-            signingConfig = signingConfigs.getByName("debug")
-            isMinifyEnabled = true"""
-          if old not in s:
-              raise SystemExit("No se encontró el bloque release esperado")
-          p.write_text(s.replace(old, new, 1))
+          import re
+          p = Path("android/app/build.gradle.kts")
+          s = p.read_text()
+          pattern = r"(?m)^(\\s*)release\\s*\\{"
+          s, count = re.subn(pattern, r'\\1release {\\n            signingConfig = signingConfigs.getByName("debug")', s, count=1)
+          if count != 1:
+              raise SystemExit("No se encontró el bloque release para firmar")
+          p.write_text(s)
           PY
           printf '\n# IA Autonoma build metadata\n' >> android/gradle.properties
           echo "org.gradle.caching=true" >> android/gradle.properties
