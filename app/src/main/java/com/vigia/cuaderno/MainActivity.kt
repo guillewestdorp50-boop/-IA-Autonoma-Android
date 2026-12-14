@@ -109,7 +109,7 @@ class MainActivity : Activity() {
             action("＋  Agregar equipo") { gearDialog() }
         }
         card("PRIVACIDAD Y CONTROL") {
-            addView(label("VIGÍA guarda todo localmente en una base SQLite del teléfono. No solicita cuenta, ubicación, micrófono ni conexión a internet.", 14, muted))
+            addView(label("VIGÍA guarda tus datos localmente. No solicita cuenta, ubicación ni micrófono. Internet se usa solo si vos iniciás una descarga de mapas; después RUMBO funciona sin conexión.", 14, muted))
             action("Exportar respaldo JSON") { createBackup() }
             action("Importar respaldo JSON") { confirmImport() }
         }
