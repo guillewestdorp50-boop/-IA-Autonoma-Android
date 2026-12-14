@@ -1,22 +1,20 @@
-# IA Autónoma para Android
+# VIGÍA — Cuaderno de campo
 
-Proyecto Android independiente de NEXO.
+Aplicación Android nativa, local y sin cuentas.
+
+## Funciones
+- Bitácora personal con almacenamiento SQLite persistente.
+- Lista de tareas con estado guardado.
+- Inventario de equipo y cantidades.
+- Calculadora de distancia y rumbo entre coordenadas, ejecutada en C++ nativo mediante JNI.
+- Exportación voluntaria del contenido como respaldo de texto.
+- Sin permisos de ubicación, micrófono, cámara ni acceso a servidores.
+
+## Privacidad y datos
+Los registros permanecen en la base local `vigia.db`. La aplicación desactiva el respaldo automático del sistema; el usuario decide cuándo exportar sus datos desde el menú Compartir.
 
 ## Compilación
+GitHub Actions compila la variante Release, compila el núcleo C++ con el NDK, verifica el identificador y nombre del paquete y calcula SHA-256 del APK.
 
-El workflow **Build IA Autonoma Android APK** compila una aplicación Android nativa usando el frontend Android oficial de llama.cpp como motor local de inferencia.
-
-- Arquitectura: Android nativo (Kotlin + llama.cpp/JNI).
-- Formato de modelos: GGUF.
-- Motor local: no requiere API de IA en la nube después de cargar un modelo.
-- Modelo previsto para pruebas iniciales: Qwen2.5 0.5B Instruct cuantizado (GGUF).
-
-## APK
-
-En GitHub: **Actions → Build IA Autonoma Android APK → Artifacts**.
-
-El primer artefacto es una compilación Release optimizada firmada con la clave de depuración temporal del runner para permitir la instalación inicial. No es una firma de distribución persistente: antes de publicar actualizaciones que deban instalarse encima de esta versión hay que configurar una clave de firma propia y persistente en GitHub Actions.
-
-## Estado y límites
-
-Esta primera compilación verifica el toolchain Android y el motor local. Todavía no representa la migración completa de la interfaz FastAPI/HTML ni la importación de la base SQLite original. Esos elementos deben integrarse preservando los datos existentes antes de declarar terminada la migración.
+## Firma
+El artefacto inicial se firma con la clave debug del entorno de compilación para permitir instalarlo. Para actualizaciones instalables encima de esta primera versión será necesario configurar una clave de distribución persistente en los secretos de GitHub; no se almacena ninguna clave privada en el repositorio.
