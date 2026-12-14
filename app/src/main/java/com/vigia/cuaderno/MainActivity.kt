@@ -375,12 +375,12 @@ class MainActivity : Activity() {
     private fun bearingPage() {
         section("RUMBO", "PLANIFICADOR DE TRAYECTOS · Buscá dos localidades y calculá el recorrido por caminos.")
         val originInput = EditText(this).apply {
-            hint = "Localidad de origen (ej. Chazón, Córdoba)"
+            hint = "Origen (ej. Etruria, Córdoba, Argentina)"
             setSingleLine(true); setTextColor(white); setHintTextColor(muted); textSize = 15f
             setPadding(dp(14), dp(12), dp(14), dp(12)); background = shape(panel, 11)
         }
         val destinationInput = EditText(this).apply {
-            hint = "Localidad de destino (ej. Villa María, Córdoba)"
+            hint = "Destino (ej. Villa María, Córdoba, Argentina)"
             setSingleLine(true); setTextColor(white); setHintTextColor(muted); textSize = 15f
             setPadding(dp(14), dp(12), dp(14), dp(12)); background = shape(panel, 11)
         }
