@@ -27,6 +27,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
         store = Store(this)
         buildShell()
         render()
@@ -252,7 +254,9 @@ class MainActivity : Activity() {
         try {
             when (requestCode) {
                 4101 -> {
-                    contentResolver.openOutputStream(data.data!!)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(store.exportJson()) }
+                    val output = contentResolver.openOutputStream(data.data!!)
+                        ?: throw IllegalStateException("No se pudo crear el archivo.")
+                    output.bufferedWriter(Charsets.UTF_8).use { it.write(store.exportJson()) }
                     Toast.makeText(this, "Respaldo exportado.", Toast.LENGTH_LONG).show()
                 }
                 4102 -> {
