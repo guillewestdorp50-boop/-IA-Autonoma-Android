@@ -360,37 +360,41 @@ class MainActivity : Activity() {
         action("CARGAR CARTA TOPOGRÁFICA SIN NOMBRES") { pickOfflineMap(4103) }
         action("CARGAR CARTA TOPOGRÁFICA CON NOMBRES") { pickOfflineMap(4104) }
         action(if (mapShowLabels) "OCULTAR NOMBRES" else "MOSTRAR NOMBRES") {
-            mapShowLabels = !mapShowLabels
-            getSharedPreferences("vigia_maps", MODE_PRIVATE).edit()
-                .putBoolean("show_labels", mapShowLabels).apply()
-            render()
+            if (mapPlainFile == null || mapLabeledFile == null) {
+                Toast.makeText(this, "Para alternar nombres necesitás importar las dos versiones de la misma carta.", Toast.LENGTH_LONG).show()
+            } else {
+                mapShowLabels = !mapShowLabels
+                getSharedPreferences("vigia_maps", MODE_PRIVATE).edit()
+                    .putBoolean("show_labels", mapShowLabels).apply()
+                render()
+            }
         }
         card("MARCAR POSICIONES EN LA CARTA") {
             addView(label("Tocá un punto del mapa para marcarlo. Primero elegí qué punto querés colocar.", 13, muted))
-            action("MARCAR PRÓXIMO TOQUE COMO ORIGEN") {
-                mapPickTarget = 0
-                Toast.makeText(this@MainActivity, "Tocá el mapa para marcar el origen.", Toast.LENGTH_SHORT).show()
-            }
-            action("MARCAR PRÓXIMO TOQUE COMO DESTINO") {
-                mapPickTarget = 1
-                Toast.makeText(this@MainActivity, "Tocá el mapa para marcar el destino.", Toast.LENGTH_SHORT).show()
-            }
             addView(originValue)
             addView(destinationValue)
-            action("CALCULAR DISTANCIA Y RUMBO") {
-                val start = origin
-                val end = destination
-                if (start == null || end == null) {
-                    resultValue.text = "Marcá primero el origen y el destino sobre la carta."
-                    resultValue.setTextColor(Color.rgb(255, 170, 130))
-                } else {
-                    val km = NativeCore.distanceKm(start.latitude, start.longitude, end.latitude, end.longitude)
-                    val bearing = NativeCore.bearingDegrees(start.latitude, start.longitude, end.latitude, end.longitude)
-                    resultValue.text = String.format(Locale.US, "DISTANCIA  %.3f km\nAZIMUT INICIAL  %.1f°", km, bearing)
-                    resultValue.setTextColor(accent)
-                }
-            }
             addView(resultValue)
+        }
+        action("MARCAR PRÓXIMO TOQUE COMO ORIGEN") {
+            mapPickTarget = 0
+            Toast.makeText(this, "Tocá el mapa para marcar el origen.", Toast.LENGTH_SHORT).show()
+        }
+        action("MARCAR PRÓXIMO TOQUE COMO DESTINO") {
+            mapPickTarget = 1
+            Toast.makeText(this, "Tocá el mapa para marcar el destino.", Toast.LENGTH_SHORT).show()
+        }
+        action("CALCULAR DISTANCIA Y RUMBO") {
+            val start = origin
+            val end = destination
+            if (start == null || end == null) {
+                resultValue.text = "Marcá primero el origen y el destino sobre la carta."
+                resultValue.setTextColor(Color.rgb(255, 170, 130))
+            } else {
+                val km = NativeCore.distanceKm(start.latitude, start.longitude, end.latitude, end.longitude)
+                val bearing = NativeCore.bearingDegrees(start.latitude, start.longitude, end.latitude, end.longitude)
+                resultValue.text = String.format(Locale.US, "DISTANCIA  %.3f km\\nAZIMUT INICIAL  %.1f°", km, bearing)
+                resultValue.setTextColor(accent)
+            }
         }
         card("USO SIN INTERNET") {
             addView(label("VIGÍA no descarga mapas ni consulta servidores. Importá archivos MBTiles guardados previamente en el teléfono. Después, la carta y el cálculo funcionan localmente.", 13, muted))
