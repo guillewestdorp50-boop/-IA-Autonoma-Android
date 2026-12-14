@@ -15,6 +15,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.webkit.WebView
 import android.widget.*
 import java.io.File
 import java.text.SimpleDateFormat
