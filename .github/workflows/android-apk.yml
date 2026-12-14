@@ -60,9 +60,9 @@ jobs:
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-metadata.txt
-          grep -q "package: name='com.vigia.cuaderno.rumbo'" apk-metadata.txt
-          grep -q "versionName='1.0.6'" apk-metadata.txt
-          grep -q "^application-label:'VIGÍA'" apk-metadata.txt
+          grep -q "package: name='com.vigia.cuaderno.rumbo.migracion'" apk-metadata.txt
+          grep -q "versionName='1.0.7'" apk-metadata.txt
+          grep -q "^application-label:'VIGÍA 1.0.7 · MIGRACIÓN'" apk-metadata.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           unzip -t "$APK" >/dev/null
           test "$(stat -c%s "$APK")" -gt 100000
